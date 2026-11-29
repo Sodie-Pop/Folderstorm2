@@ -69,7 +69,7 @@ pub fn open(ctx: &egui::Context) {
 
 /// The World menu's entry (the hook of `ui/bars.rs`).
 pub fn menu_item(ui: &mut egui::Ui, p: &Palette) {
-    if crate::ui::menu::item(ui, p, ICON, aurora_i18n::tr!("fs-gesture-board-menu")) {
+    if crate::ui::menu::command(ui, p, "fs-gesture-board-menu").item(ICON, aurora_i18n::tr!("fs-gesture-board-menu")) {
         toggle(ui.ctx());
     }
 }

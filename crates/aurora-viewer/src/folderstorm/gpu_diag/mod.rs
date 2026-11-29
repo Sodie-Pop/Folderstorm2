@@ -576,7 +576,7 @@ fn parse_demo_reason(value: Option<&str>) -> Option<Reason> {
 
 /// Help › Show the log folder, where the losses' file and the logs are.
 pub fn help_menu_item(ui: &mut egui::Ui, p: &crate::theme::Palette) {
-    if crate::ui::menu::item(ui, p, "folder-open-filled", aurora_i18n::tr!("fs-gpu-show-logs")) {
+    if crate::ui::menu::command(ui, p, "fs-gpu-show-logs").item("folder-open-filled", aurora_i18n::tr!("fs-gpu-show-logs")) {
         crate::logging::open_logs_dir();
     }
 }
