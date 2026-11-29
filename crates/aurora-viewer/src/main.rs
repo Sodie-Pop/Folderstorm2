@@ -95,6 +95,7 @@ mod mac_window_menu;
 mod machine_id;
 mod mcp_bridge; // Folderstorm: local assistant bridge
 mod media;
+mod motion_blur;
 mod movement;
 mod natural_order;
 mod net_adapters;

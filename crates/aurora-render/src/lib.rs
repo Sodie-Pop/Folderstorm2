@@ -28,8 +28,8 @@ mod device_lost;
 // Folderstorm: loss_verdict, the reset notice's reason (aurora-viewer folderstorm/gpu_diag)
 pub use device_lost::loss_verdict;
 pub use device_lost::{
-    GPU_WORK_NONE, GPU_WORK_VERDICTS, in_guarded_drop, in_guarded_poll, in_guarded_start, is_drop_loss_panic, is_loss_panic,
-    is_start_loss_panic, loss_details, start_guarded,
+    GPU_WORK_NONE, GPU_WORK_VERDICTS, in_guarded_drop, in_guarded_poll, in_guarded_start, in_guarded_ui_upload, is_drop_loss_panic,
+    is_loss_panic, is_start_loss_panic, loss_details, start_guarded,
 };
 mod dof;
 mod drawn_pick;
@@ -39,6 +39,7 @@ mod film_readback;
 mod fit_clip;
 mod folderstorm_hud_underlay; // Folderstorm: the margins' background under the HUD attachments
 pub use fit_clip::FitClipParams;
+mod fog;
 pub mod frame_priority;
 mod fsr;
 pub mod gi;
@@ -53,6 +54,7 @@ pub mod light_tiles;
 pub mod look_thumbs;
 pub mod looks;
 pub mod main_thread;
+mod motion_blur;
 mod motion_debug;
 mod motion_history;
 mod occlusion;
@@ -71,6 +73,7 @@ pub mod preview;
 mod preview_blend;
 mod preview_mesh;
 mod preview_mips;
+mod preview_veil;
 pub mod probes;
 pub mod projector_shadows;
 mod readback;
@@ -81,12 +84,14 @@ mod rlva;
 mod rt_flags_tests;
 mod rt_gi_counts;
 mod rt_gi_probes;
+mod rt_levels;
 mod rt_light_changes;
 mod rt_shadows;
 pub mod second_view;
 mod selection;
 pub mod shadow_cull;
 mod shadow_merge;
+mod shutter;
 mod soft_shadows;
 #[cfg(test)]
 mod specular_aa;
@@ -94,6 +99,7 @@ pub mod spirv_fix;
 pub mod stars;
 pub mod start_progress;
 pub mod stereo_view;
+mod sun_shafts;
 #[cfg(test)]
 mod terrain_tests;
 #[cfg(test)]
@@ -149,7 +155,7 @@ pub use contact_shadows::tile_reach as contact_tile_reach;
 pub use dof::tile_reach as dof_tile_reach;
 pub use drawn_pick::{Drawn, DrawnFace, DrawnMode};
 pub use equirect::{Answer as EquirectAnswer, CAPTURE_CAMERAS, CaptureCamera, EquirectJob, pixel_direction};
-pub use film_readback::{FilmFrame, FilmRequest, overlay_rect};
+pub use film_readback::{FilmFrame, FilmRequest, Shutter, overlay_rect};
 pub use folderstorm_hud_underlay::{end_hud_underlay, take_end as take_hud_underlay_end}; // Folderstorm
 pub use gpu_cull::set_whole_chunk_uploads;
 pub use histogram::HISTOGRAM_BINS;
