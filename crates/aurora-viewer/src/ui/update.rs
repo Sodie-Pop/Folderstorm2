@@ -494,7 +494,10 @@ pub fn show_real(
                         }
                         // Folderstorm: a session host's character has no "Install" (`folderstorm_characters::updates`)
                         let held = crate::folderstorm_characters::updates::held();
-                        if !held && updater.blocked.is_none() && primary_button_sized(ui, p, aurora_i18n::tr!("update-install"), size).clicked() {
+                        if !held
+                            && updater.blocked.is_none()
+                            && primary_button_sized(ui, p, aurora_i18n::tr!("update-install"), size).clicked()
+                        {
                             updater.download(runtime);
                         }
                     });
