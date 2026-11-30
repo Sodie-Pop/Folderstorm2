@@ -244,14 +244,16 @@ pub(super) fn view(ctx: &egui::Context) -> Arc<View> {
 
 /// The *Layouts* submenu of the World menu (the hook of `ui/bars.rs`).
 pub fn show(ui: &mut egui::Ui, p: &Palette) {
-    menu::submenu(ui, p, ICON_LAYOUTS, tr!("fs-layouts-menu"), true, |ui| body(ui, p));
+    // each row with a key of its own: the main menu is drawn from upstream's
+    // catalogue of keyed rows (`menu::command`)
+    menu::command(ui, p, "fs-layouts-menu").submenu(ICON_LAYOUTS, tr!("fs-layouts-menu"), true, |ui| body(ui, p));
 }
 
 pub(super) fn body(ui: &mut egui::Ui, p: &Palette) {
     let view = view(ui.ctx());
     let mut request = None;
     for (name, active) in &view.layouts {
-        if menu::check(ui, p, ICON_LAYOUT, name, *active, true) {
+        if menu::command(ui, p, format!("fs-layout:{name}")).check(ICON_LAYOUT, name, *active, true) {
             request = Some(Request::Apply(name.clone()));
         }
     }
@@ -259,23 +261,23 @@ pub(super) fn body(ui: &mut egui::Ui, p: &Palette) {
         menu::separator(ui, p);
     }
     for (name, active) in &view.workspaces {
-        if menu::check(ui, p, ICON_WORKSPACE, name, *active, true) {
+        if menu::command(ui, p, format!("fs-workspace:{name}")).check(ICON_WORKSPACE, name, *active, true) {
             request = Some(Request::ApplyWorkspace(name.clone()));
         }
     }
     if !view.workspaces.is_empty() {
         menu::separator(ui, p);
     }
-    if menu::item(ui, p, ICON_OPEN, tr!("fs-layouts-menu-open")) {
+    if menu::command(ui, p, "fs-layouts-menu-open").item(ICON_OPEN, tr!("fs-layouts-menu-open")) {
         request = Some(Request::Switcher);
     }
-    if menu::item_if(ui, p, ICON_PREVIOUS, tr!("fs-layouts-previous"), view.previous) {
+    if menu::command(ui, p, "fs-layouts-previous").item_if(ICON_PREVIOUS, tr!("fs-layouts-previous"), view.previous) {
         request = Some(Request::Previous);
     }
-    if view.held && menu::item(ui, p, ICON_UNLOCK, tr!("fs-layouts-unlock")) {
+    if view.held && menu::command(ui, p, "fs-layouts-unlock").item(ICON_UNLOCK, tr!("fs-layouts-unlock")) {
         request = Some(Request::Unlock);
     }
-    if menu::check(ui, p, ICON_STRIP, tr!("fs-strip-show"), view.strip, true) {
+    if menu::command(ui, p, "fs-strip-show").check(ICON_STRIP, tr!("fs-strip-show"), view.strip, true) {
         request = Some(Request::Strip(!view.strip));
     }
     if let Some(request) = request {

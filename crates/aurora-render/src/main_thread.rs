@@ -369,7 +369,7 @@ pub struct Renderer {
     /// AURORA_DEMO_GPU_LOST: the frame the device is taken as lost at.
     demo_lost: Option<u64>,
     /// AURORA_DEMO_GPU_HANG: the frame a real GPU hang is submitted at, and
-    /// the queue it goes on.
+    /// the queue it goes on, let go once it is submitted.
     demo_hang: Option<(u64, wgpu::Queue)>,
 }
 
@@ -627,10 +627,14 @@ impl Renderer {
         // be made) wrote millions of lines a minute: once, then a count.
         let throttle = std::sync::Mutex::new(crate::gpu_alloc::LogThrottle::new(std::time::Duration::from_secs(10)));
         device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| {
+            let text = error_text(&e);
+            // (a frame rejected for a ray-tracing level never built: the
+            // levels are made again, rt_levels.rs)
+            crate::rt_levels::note_gpu_error(&text);
             let line = throttle
                 .lock()
                 .ok()
-                .and_then(|mut t| t.note(&format!("wgpu error: {}", error_text(&e)), std::time::Instant::now()));
+                .and_then(|mut t| t.note(&format!("wgpu error: {text}"), std::time::Instant::now()));
             if let Some(line) = line {
                 log::error!("{line}");
             }
@@ -1366,8 +1370,9 @@ impl Renderer {
     }
 
     /// The last frame the backend finished was drawn with the settings last
-    /// applied: false while the pipelines for new MSAA samples or SSR compile
-    /// on their worker (#1746), and until the backend has seen them.
+    /// applied: false while the pipelines for new MSAA samples, SSR or
+    /// another G-buffer format compile on their worker (#1746), and until
+    /// the backend has seen them.
     pub fn settings_applied(&self) -> bool {
         self.last_stats.settings == Some(self.settings)
     }
@@ -1680,10 +1685,13 @@ impl Renderer {
         let has_output = output.is_some(); // Folderstorm: world viewport
         let t0 = Instant::now();
         let mut ui = ui;
-        if let Some((frame, queue)) = &self.demo_hang
-            && *frame == self.frames
+        if self.demo_hang.as_ref().is_some_and(|(frame, _)| *frame == self.frames)
+            && let Some((_, queue)) = self.demo_hang.take()
         {
-            crate::device_lost::demo_hang(&self.device, queue);
+            crate::device_lost::demo_hang(&self.device, &queue);
+            // the clone goes now: kept for the renderer's life it dropped
+            // after `host`, so wgpu's last `Queue::drop` ran outside the
+            // lost backend's guarded drop (render_thread.rs, #3915)
         }
         if self.demo_lost == Some(self.frames) && !self.lost.get() {
             self.lost.set_by("demo");
@@ -1779,7 +1787,11 @@ impl Renderer {
             // a film's frame next, sent and not waited for (film_readback.rs)
             None => match self.film_request.take() {
                 Some(film) => {
-                    self.films_sent += 1;
+                    // (a sub-frame before a shutter's last is answered by
+                    // nothing: the last carries the frame)
+                    if film.shutter.is_none_or(|s| s.last()) {
+                        self.films_sent += 1;
+                    }
                     let spec = film.size.map(|(width, height)| crate::SnapshotSpec {
                         width,
                         height,
@@ -1788,7 +1800,7 @@ impl Renderer {
                         photo: (width, height),
                         cube: None,
                     });
-                    Some(crate::packet::Capture::Film(film.tag, spec))
+                    Some(crate::packet::Capture::Film(film.tag, spec, film.shutter))
                 }
                 None => capture_for(self.capture_scene, self.capture_request, self.can_capture),
             },
@@ -2188,18 +2200,7 @@ impl Renderer {
     pub fn cursor_ray(&self, x: f32, y: f32) -> Option<(Vec3, Vec3)> {
         // Folderstorm: in the world's own pixels, nothing outside it
         let (x, y) = self.to_world(x, y)?;
-        let (w, h) = self.world_size();
-        let (w, h) = (w as f32, h as f32);
-        let ndc = |z: f32| Vec4::new(x / w * 2.0 - 1.0, 1.0 - y / h * 2.0, z, 1.0);
-        let un = |v: Vec4| {
-            let p = self.last_inv_vp * v;
-            (p.w.abs() > 1e-9).then(|| p.truncate() / p.w).filter(|v| v.is_finite())
-        };
-        // reverse-Z: 1 is the near plane, small values far away
-        let near = un(ndc(1.0))?;
-        let far = un(ndc(0.001))?;
-        let dir = (far - near).try_normalize()?;
-        Some((near, dir))
+        crate::pick::pixel_ray(self.last_inv_vp, self.world_size(), x, y)
     }
 
     /// Camera/axes of the submitted frame, matching particle_vs billboards.
@@ -2335,6 +2336,19 @@ fn open_device(
     if adapter_specific {
         features |= wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
     }
+    // the G-buffer's High precision in 16 normalized bits (renderer.rs
+    // `gbuf_format`): asked whatever the settings say, so that Preferences
+    // changes the precision on this device
+    let gbuf_wide = crate::renderer::gbuf_wide(adapter);
+    if gbuf_wide {
+        features |= crate::renderer::GBUF_WIDE;
+    }
+    // (at the sample counts the card draws them at; the format in use is
+    // in the renderer's "compiling the pipelines" line)
+    log::info!(
+        "G-buffer at High precision: {}",
+        if gbuf_wide { "16 normalized bits" } else { "16-bit floats" }
+    );
     // debug wireframe
     if afeat.contains(wgpu::Features::POLYGON_MODE_LINE) {
         features |= wgpu::Features::POLYGON_MODE_LINE;
