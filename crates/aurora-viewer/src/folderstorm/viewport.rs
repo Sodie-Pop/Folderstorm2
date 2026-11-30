@@ -158,6 +158,38 @@ fn confined_bars(ctx: &egui::Context) -> Option<egui::Rect> {
         .and_then(|area| area.rect)
 }
 
+/// The room the bars leave free inside their confined area, once drawn
+/// (`App`'s bars, after the top and bottom ones). The Legacy Viewer's bars
+/// are panels drawn in the confined area's child `Ui`: egui counts a panel
+/// as interface only at the root (`Context::is_pointer_over_egui` looks at
+/// the root's free room), so without this a right click on such a bar went
+/// to the world as well as to the bar's menu.
+pub fn set_bars_free(ctx: &egui::Context, free: Option<egui::Rect>) {
+    ctx.data_mut(|d| d.insert_temp(bars_free_id(), free));
+}
+
+fn bars_free_id() -> egui::Id {
+    egui::Id::unique("folderstorm_viewport_bars_free")
+}
+
+/// Whether `pos` is on a bar drawn inside the confined area: in that area,
+/// outside the room the bars leave free (`set_bars_free`).
+pub fn on_confined_bar(ctx: &egui::Context, pos: egui::Pos2) -> bool {
+    let free = ctx.data(|d| d.get_temp::<Option<egui::Rect>>(bars_free_id())).flatten();
+    match (confined_bars(ctx), free) {
+        (Some(bars), Some(free)) => bars.contains(pos) && !free.contains(pos),
+        _ => false,
+    }
+}
+
+/// Where a floating block of the bars opens (`ui::toolbar::floating`): in
+/// the bars' confined area when there is one, else Aurora's `room` (with
+/// the islands, the whole window: centred on two monitors, it fell on
+/// their border).
+pub fn floating_room(ctx: &egui::Context, room: egui::Rect) -> egui::Rect {
+    confined_bars(ctx).unwrap_or(room)
+}
+
 /// The room a floating window has to fit in: a larger resizable one is
 /// shrunk to it, and the shrunk size becomes its size (Aurora's
 /// `ui::widgets::Floater`). That room is Aurora's work area `work`, the
@@ -249,9 +281,65 @@ pub fn bars_offset(ctx: &egui::Context, align: egui::Align2) -> egui::Vec2 {
 }
 
 /// A modal's area, which egui centres on the window, centred in
-/// [`dialog_area`] instead (`ui::widgets::Modal`).
+/// [`dialog_area`] instead (`ui::widgets::Modal`). A modal asked from a
+/// window on another monitor than the world (the pointer there when it
+/// opened: a Delete confirmation of an Inventory window moved beside the
+/// world) is centred on that monitor instead (human request, 2026-11-30).
 pub fn modal_area(ctx: &egui::Context, area: egui::Area) -> egui::Area {
+    if let Some(center) = modal_monitor_center(ctx, area.layer().id) {
+        return area.anchor(egui::Align2::CENTER_CENTER, center - ctx.content_rect().center());
+    }
     area.anchor(egui::Align2::CENTER_CENTER, dialog_offset(ctx, egui::Align2::CENTER_CENTER))
+}
+
+/// Where the modal `id` was asked from, kept from its first frame (the
+/// frame it was last shown and the pointer then): a pointer that moves on
+/// to answer it never moves it.
+#[derive(Clone, Copy, Debug)]
+struct ModalOrigin {
+    frame: u64,
+    at: Option<egui::Pos2>,
+}
+
+/// The centre of the monitor the modal `id` was asked from, in points,
+/// when that is outside the world's part of the window; None otherwise
+/// (no world viewport, the monitors not known yet, the pointer over the
+/// world or outside every monitor).
+fn modal_monitor_center(ctx: &egui::Context, id: egui::Id) -> Option<egui::Pos2> {
+    let now = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
+    let key = id.with("folderstorm_modal_origin");
+    let kept = ctx
+        .data(|d| d.get_temp::<ModalOrigin>(key))
+        .filter(|o| o.frame.saturating_add(1) >= now);
+    let at = match kept {
+        Some(origin) => origin.at,
+        None => ctx.input(|i| i.pointer.latest_pos()),
+    };
+    ctx.data_mut(|d| d.insert_temp(key, ModalOrigin { frame: now, at }));
+    monitor_center_for(at?, world_area(ctx)?, &monitors(ctx)?, ctx.pixels_per_point(), ctx.content_rect())
+}
+
+/// The centre of the part of the window on the monitor under `at` (points),
+/// when `at` is outside `world`.
+fn monitor_center_for(
+    at: egui::Pos2,
+    world: egui::Rect,
+    layout: &MonitorLayout,
+    pixels_per_point: f32,
+    window: egui::Rect,
+) -> Option<egui::Pos2> {
+    if world.contains(at) || pixels_per_point <= 0.0 {
+        return None;
+    }
+    let [wx, wy, _, _] = layout.window;
+    layout.monitors.iter().find_map(|&[x, y, w, h]| {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2((x - wx) as f32 / pixels_per_point, (y - wy) as f32 / pixels_per_point),
+            egui::vec2(w as f32 / pixels_per_point, h as f32 / pixels_per_point),
+        )
+        .intersect(window);
+        (rect.is_positive() && rect.contains(at)).then(|| rect.center())
+    })
 }
 
 /// How far, in points, a floater's default rect may sit from the window's
@@ -334,6 +422,38 @@ pub fn huds_kept_in(view: &aurora_render::HudView) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A modal asked from a window on the other monitor opens on that
+    /// monitor; one asked over the world stays in the world.
+    #[test]
+    fn a_modal_opens_on_the_monitor_it_was_asked_from() {
+        // two 1000-pixel monitors side by side, the window over both, the
+        // world on the right one
+        let layout = MonitorLayout {
+            window: [0, 0, 2000, 1000],
+            monitors: vec![[0, 0, 1000, 1000], [1000, 0, 1000, 1000]],
+        };
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(2000.0, 1000.0));
+        let world = egui::Rect::from_min_max(egui::pos2(1000.0, 0.0), egui::pos2(2000.0, 1000.0));
+        assert_eq!(
+            monitor_center_for(egui::pos2(300.0, 400.0), world, &layout, 1.0, window),
+            Some(egui::pos2(500.0, 500.0))
+        );
+        assert_eq!(monitor_center_for(egui::pos2(1500.0, 400.0), world, &layout, 1.0, window), None);
+        // at 200 %, in points
+        assert_eq!(
+            monitor_center_for(
+                egui::pos2(100.0, 100.0),
+                world.translate(egui::vec2(-500.0, 0.0)),
+                &layout,
+                2.0,
+                window
+            ),
+            Some(egui::pos2(250.0, 250.0))
+        );
+        // outside every monitor: as before
+        assert_eq!(monitor_center_for(egui::pos2(-50.0, 400.0), world, &layout, 1.0, window), None);
+    }
 
     #[test]
     fn a_minimized_window_keeps_no_hud_on_screen() {
