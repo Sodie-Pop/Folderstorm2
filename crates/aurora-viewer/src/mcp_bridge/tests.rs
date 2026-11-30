@@ -332,6 +332,52 @@ fn item_details_give_the_flags_by_type() {
     assert_eq!(entries[1]["flags_raw"], json!(inv.items[&TEXTURE].flags));
 }
 
+/// Whether an entry has a picture, and the texture it comes from when the
+/// user holds one `inventory_set_thumbnail` could set; never the asset id.
+#[test]
+fn entries_say_whether_they_have_a_picture() {
+    let mut inv = demo_inventory();
+    let picture = inv.items[&TEXTURE].asset_id;
+    inv.items.get_mut(&OBJECT).expect("object").thumbnail = picture;
+    let folder = inv.folders.get_mut(&DEMO_FOLDER).expect("folder");
+    folder.info.thumbnail = picture;
+    folder.info.thumbnail_known = true;
+
+    let item = call(&inv, "inventory_item", json!({"item_id": OBJECT.to_string()}));
+    assert_eq!(item["thumbnail"], true);
+    assert_eq!(item["thumbnail_texture_id"], json!(TEXTURE));
+    assert!(
+        !item.to_string().contains(&picture.to_string()),
+        "the picture's asset id is never given"
+    );
+    let plain = call(&inv, "inventory_item", json!({"item_id": NO_COPY.to_string()}));
+    assert_eq!(plain["thumbnail"], false);
+    assert!(plain.get("thumbnail_texture_id").is_none());
+
+    let listed = call(&inv, "inventory_list_folder", json!({"folder_id": DEMO_FOLDER.to_string()}));
+    assert_eq!(listed["folder"]["thumbnail"], true);
+    assert_eq!(listed["folder"]["thumbnail_texture_id"], json!(TEXTURE));
+    let object = listed["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|i| i["id"] == json!(OBJECT))
+        .expect("object listed");
+    assert_eq!(object["thumbnail"], true);
+    let many = call(&inv, "inventory_get_many", json!({"ids": [DEMO_FOLDER.to_string()]}));
+    assert_eq!(many["entries"][0]["thumbnail_texture_id"], json!(TEXTURE));
+
+    // a folder whose full record has not come yet: not known
+    let folder = inv.folders.get_mut(&DEMO_FOLDER).expect("folder");
+    folder.info.thumbnail = Uuid::nil();
+    folder.info.thumbnail_known = false;
+    let listed = call(&inv, "inventory_list_folder", json!({"folder_id": DEMO_FOLDER.to_string()}));
+    assert!(listed["folder"]["thumbnail"].is_null());
+    inv.folders.get_mut(&DEMO_FOLDER).expect("folder").info.thumbnail_known = true;
+    let listed = call(&inv, "inventory_list_folder", json!({"folder_id": DEMO_FOLDER.to_string()}));
+    assert_eq!(listed["folder"]["thumbnail"], false);
+}
+
 /// The rule for every kind of owner and mask (AGENTS.md § 2 "Tests").
 #[test]
 fn asset_ids_follow_the_viewer_rule_for_every_owner() {
