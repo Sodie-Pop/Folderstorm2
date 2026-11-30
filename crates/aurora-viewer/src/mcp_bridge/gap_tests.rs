@@ -131,7 +131,11 @@ fn get_many_gives_items_and_folders_with_the_asset_id_rule() {
     assert!(entries[1].get("asset_id").is_none());
     assert_eq!(entries[2]["type"], "folder");
     assert!(entries[2]["items"].as_u64().is_some_and(|n| n > 0));
-    assert!(entries.iter().all(|e| e.get("thumbnail").is_none()), "never a thumbnail id");
+    // only whether there is a picture, never its asset id
+    assert!(
+        entries.iter().all(|e| e["thumbnail"].is_boolean() || e["thumbnail"].is_null()),
+        "never a thumbnail id"
+    );
     for bad in [
         json!({}),
         json!({"ids": []}),
