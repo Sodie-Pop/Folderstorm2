@@ -164,7 +164,7 @@ pub fn show(
             .collect();
         let work = crate::ui::layout::work_area(ctx);
         let (point, start) = if import {
-            let room = crate::ui::layout::move_area(ctx);
+            let room = crate::folderstorm::viewport::floating_room(ctx, crate::ui::layout::move_area(ctx)); // Folderstorm: world viewport
             (
                 egui::Align2::CENTER_TOP,
                 egui::pos2(room.center().x, work.top() + crate::ui::layout::GAP),

@@ -20185,6 +20185,7 @@ impl App {
                 // what the bars leave: where the windows are laid out and
                 // snapped this frame (above the dock with the islands)
                 let mut area = ui::layout::bars_room(ui.available_rect_before_wrap(), bottom_top, classic_bars);
+                crate::folderstorm::viewport::set_bars_free(&ctx, viewport_bars.map(|_| ui.available_rect_before_wrap())); // Folderstorm: the Legacy bars take the pointer
                 // the favourites' row under the islands keeps the windows under it
                 if let Some(row) = ui::bars::islands::favorites_row_bottom(ui.ctx()) {
                     area.min.y = area.min.y.max(row + ui::bars::islands::MARGIN);
