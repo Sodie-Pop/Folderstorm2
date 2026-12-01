@@ -1,3 +1,16 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Second Life viewer and Firestorm sources (indra/):
+//   llui/llfolderview.cpp, llui/llfolderview.h, llui/llfolderviewitem.cpp,
+//   llui/llfolderviewitem.h, newview/llinventorybridge.cpp,
+//   newview/llpanelmaininventory.cpp, newview/llpanelmaininventory.h
+//     Copyright (C) 2010-2026, Linden Research, Inc.
+//     originally LGPL 2.1 only
+// Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
+// Project, Inc. Translated to Rust and modified by the Aurora Viewer
+// contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
+// is distributed here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! LLFolderView::copy/cut/paste and LLInvFVBridge clipboard rules
 //! (Firestorm indra/llui/llfolderview.cpp and newview/llinventorybridge.cpp,
 //! originally LGPL 2.1). Menus and keyboard share the same inventory clipboard.
@@ -1054,6 +1067,8 @@ pub fn demo_events(ctx: &egui::Context, frame: u64, st: &mut InventoryUi) -> Vec
     };
     let cut = mode.starts_with("clipboard-cut");
     let folder = mode == "clipboard-folder" || mode.starts_with("clipboard-cut-folder");
+    // copies the empty "Test destination" into the subfolder (#5375)
+    let empty = mode == "clipboard-empty-folder";
     if folder && frame == 785 {
         st.expand_all = Some(true);
         st.reveal = st.selected;
@@ -1082,6 +1097,8 @@ pub fn demo_events(ctx: &egui::Context, frame: u64, st: &mut InventoryUi) -> Vec
                 source_ui,
                 if folder {
                     8001
+                } else if empty {
+                    8300
                 } else if cut {
                     8109
                 } else {
@@ -1090,7 +1107,7 @@ pub fn demo_events(ctx: &egui::Context, frame: u64, st: &mut InventoryUi) -> Vec
             ),
             false,
         ),
-        665 | 666 if !window && !folder => (row(source_ui, if cut { 8110 } else { 8104 }), true),
+        665 | 666 if !window && !folder && !empty => (row(source_ui, if cut { 8110 } else { 8104 }), true),
         700 | 701 if window => (
             st.windows
                 .get(1)

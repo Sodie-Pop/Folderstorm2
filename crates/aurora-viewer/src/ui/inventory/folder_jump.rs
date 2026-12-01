@@ -1,3 +1,13 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Folderstorm (C++) sources, a fork of Firestorm (indra/, doc/):
+//   newview/fsfloaterfolderjump.cpp
+//     Copyright (C) Folderstorm contributors
+//     originally LGPL 2.1
+// Translated to Rust and modified for this fork of Aurora Viewer from
+// November 2026 on (dates in the Git history). LGPL 2.1 code is distributed
+// here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! Folderstorm: "Go to folder…" (Ctrl+J), a searchable list of every
 //! inventory folder by its name or its parent path.
 //!
