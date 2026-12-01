@@ -1,3 +1,17 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Second Life viewer, Firestorm and Folderstorm (C++) sources (indra/):
+//   newview/llviewermenufile.cpp
+//     Copyright (C) 2010-2026, Linden Research, Inc.
+//     originally LGPL 2.1 only
+//   newview/llviewermenufile.cpp, Folderstorm (C++)'s folder upload
+//     Copyright (C) Folderstorm contributors
+//     originally LGPL 2.1
+// Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
+// Project, Inc. Translated to Rust and modified for this fork of Aurora
+// Viewer from November 2026 on (dates in the Git history). LGPL 2.1 code is
+// distributed here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! Folder-preserving bulk upload (FEATURES.md 2.11, plan in
 //! folderstorm/plans/folder-upload.md): *Upload a folder here…* in an
 //! Inventory folder's **+** menu picks a folder on disk and uploads it as a
