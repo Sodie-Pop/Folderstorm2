@@ -66,6 +66,9 @@ fn get_many(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {
             let mut entry = folder_entry(cx, id);
             if let Some(f) = cx.inv.folders.get(&id) {
                 entry["folders"] = json!(f.children.len());
+                if let Some(texture) = super::tools::thumbnail_texture(cx.inv, f.info.thumbnail) {
+                    entry["thumbnail_texture_id"] = json!(texture);
+                }
                 entry["items"] = json!(f.items.len());
             }
             entries.push(entry);

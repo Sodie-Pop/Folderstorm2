@@ -361,6 +361,7 @@ pub(super) fn item_entry(cx: &Ctx, item: &InvItem) -> Value {
         entry["wearable"] = json!(wearable_name(item.flags));
     }
     entry["favorite"] = json!(actions::is_favorite(cx.inv, item.id)); // Folderstorm: phase 3
+    entry["thumbnail"] = json!(!item.thumbnail.is_nil());
     entry
 }
 
@@ -380,7 +381,31 @@ pub(super) fn folder_entry(cx: &Ctx, folder: Uuid) -> Value {
         entry["system"] = json!(system);
     }
     entry["favorite"] = json!(f.info.favorite); // Folderstorm: phase 3
+    // null: the folder's full record has not come yet (a login skeleton or
+    // a legacy listing says nothing of its picture)
+    entry["thumbnail"] = if !f.info.thumbnail.is_nil() {
+        json!(true)
+    } else if f.info.thumbnail_known {
+        json!(false)
+    } else {
+        Value::Null
+    };
     entry
+}
+
+/// The texture of the inventory an entry's picture comes from: one that
+/// `inventory_set_thumbnail` could set (`thumbnail::usable`: Copy and
+/// Transfer, outside the Trash), so the picture's asset id itself is never
+/// given. None for no picture, or one from no such texture.
+pub(super) fn thumbnail_texture(inv: &Inventory, picture: Uuid) -> Option<Uuid> {
+    if picture.is_nil() {
+        return None;
+    }
+    inv.items
+        .values()
+        .filter(|it| it.asset_id == picture && crate::ui::inventory::thumbnail::usable(inv, it))
+        .map(|it| it.id)
+        .min()
 }
 
 fn search(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {
@@ -464,8 +489,12 @@ fn list_folder(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {
         .map(|it| item_entry(cx, it))
         .collect();
     let truncated = f.children.len() + f.items.len() > LIST_MAX;
+    let mut folder = folder_entry(cx, id);
+    if let Some(texture) = thumbnail_texture(inv, f.info.thumbnail) {
+        folder["thumbnail_texture_id"] = json!(texture);
+    }
     Ok(json!({
-        "folder": folder_entry(cx, id),
+        "folder": folder,
         "folders": folders,
         "items": items,
         "truncated": truncated,
@@ -495,6 +524,9 @@ pub(super) fn item(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {
     out["library"] = json!(library(inv, item.parent));
     out["in_trash"] = json!(inv.in_folder_type(item.id, FT_TRASH));
     out["permissions"] = json!({"you": rights(held), "next_owner": rights(item.next_owner_mask)});
+    if let Some(texture) = thumbnail_texture(inv, item.thumbnail) {
+        out["thumbnail_texture_id"] = json!(texture);
+    }
     out["flags"] = super::item_flags::of(item);
     out["flags_raw"] = json!(item.flags);
     match item.asset_type {
