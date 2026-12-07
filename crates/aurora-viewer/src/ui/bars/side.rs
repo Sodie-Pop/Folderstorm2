@@ -181,6 +181,8 @@ pub(crate) fn bars(
             }
         }
     }
+    // on the screen, for the hidden interface's edges
+    let edges = edges.map(|edge| crate::ui::bar_scale::to_screen_coord(ui.ctx(), edge));
     ui.ctx().data_mut(|d| d.insert_temp(Id::unique("toolbar_side_edges"), edges));
     (room, action)
 }

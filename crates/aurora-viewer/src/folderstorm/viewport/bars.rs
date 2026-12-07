@@ -200,7 +200,7 @@ fn sides_set(ctx: &egui::Context) -> Option<Sides> {
 pub fn side_screen(ctx: &egui::Context) -> Rect {
     let rows = super::bars_screen(ctx);
     match sides_set(ctx) {
-        Some(sides) => Rect::from_x_y_ranges(sides.area.x_range(), rows.y_range()),
+        Some(sides) => Rect::from_x_y_ranges(super::local(ctx, sides.area).x_range(), rows.y_range()),
         None => rows,
     }
 }
@@ -221,11 +221,13 @@ pub fn sides(ui: &mut egui::Ui, room: &mut Rect, islands: bool) -> (Rect, Option
     if !left && !right {
         return (screen, None);
     }
+    // (in the bars' points, as `room`: `super::local`)
+    let area = super::local(ui.ctx(), sides.area);
     if left {
-        room.min.x = room.min.x.min(sides.area.left());
+        room.min.x = room.min.x.min(area.left());
     }
     if right {
-        room.max.x = room.max.x.max(sides.area.right());
+        room.max.x = room.max.x.max(area.right());
     }
     let panels = (!islands).then(|| {
         let rows = ui.available_rect_before_wrap();
@@ -241,7 +243,10 @@ pub fn sides(ui: &mut egui::Ui, room: &mut Rect, islands: bool) -> (Rect, Option
 pub fn side(ctx: &egui::Context, bar: Bar, room: Rect) -> (Rect, Rect) {
     let screen = side_screen(ctx);
     match sides_set(ctx).filter(|sides| sides.outside(bar)) {
-        Some(sides) => (screen, Rect::from_x_y_ranges(room.x_range(), sides.world.y_range())),
+        Some(sides) => (
+            screen,
+            Rect::from_x_y_ranges(room.x_range(), super::local(ctx, sides.world).y_range()),
+        ),
         None => (screen, room),
     }
 }

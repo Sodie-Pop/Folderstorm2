@@ -67,6 +67,7 @@ mod disk_io;
 mod dof;
 mod editor_sync;
 mod external_url;
+mod far_terrain;
 mod fast_hash;
 mod film_sound;
 mod folderstorm_characters; // Folderstorm: several characters (FEATURES.md 5.1)
@@ -131,7 +132,12 @@ mod report_abuse;
 mod save_retry;
 mod saves;
 mod scene;
+mod screen_info;
+#[cfg(any(target_os = "linux", test))]
+mod screen_power;
 mod screen_rate;
+#[cfg(target_os = "linux")]
+mod session_lock;
 mod settings;
 mod shape_editor;
 mod slapp;
@@ -152,12 +158,16 @@ mod ui_sound;
 mod uninstall;
 mod updater;
 mod url_scheme;
+mod vehicle_hud;
 mod voice;
+#[cfg(target_os = "linux")]
+mod wayland_queue;
 mod wearable_editor;
 mod weather;
 #[cfg(any(windows, test))]
 mod wide_chars;
 mod window_display;
+mod window_hidden;
 mod window_hold;
 mod window_show;
 mod world;
@@ -203,6 +213,9 @@ fn main() -> anyhow::Result<()> {
     // the stochastic transparency's measurement switches that weaken it
     // (AURORA_ST_GUARDS) are read by development builds alone
     aurora_render::oit_stochastic::set_development_build(env!("AURORA_BUILD_PROFILE") != "release");
+    // the shader reload (Dev Toolbox T2, AURORA_SHADER_RELOAD) reads the
+    // source checkout: development builds alone
+    aurora_render::shader_reload::set_development_build(env!("AURORA_BUILD_PROFILE") != "release");
     // without a window: before the crash watcher, the logs and the link
     // hand-off
     if cli::get().uninstall {
@@ -311,7 +324,9 @@ fn main() -> anyhow::Result<()> {
     // the log writer thread ends with the process: its queue first
     logging::drain(logging::DRAIN_WAIT);
     crash::finished(result.is_ok());
-    result
+    // on Linux, ended here without the libraries' exit handlers, where the
+    // NVIDIA driver crashed after the session was marked closed
+    crash::end_process(result)
 }
 
 #[cfg(windows)]

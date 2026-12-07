@@ -33,6 +33,8 @@ GitHub turns Actions off on a fork until its owner enables them.
 | Media plugins (`media-plugins.yml`) | Disable | Manual only. Builds the media plugin packs. Aurora's published packs can be used instead. |
 | FFmpeg pack (`ffmpeg-pack.yml`) | Disable | Builds the Director's ffmpeg pack, on a pull request that changes `scripts/ffmpeg-pack.sh` or by hand, with macOS jobs that never start on the fork. The viewer downloads Aurora's published pack instead (see BRANDING.md). |
 
+Upstream's `.github/CODEOWNERS` (since the 2026-12-07 sync) names Aurora's maintainers: GitHub asks reviews only of owners who can write to the repository, so on the fork it asks none. It stays as upstream's.
+
 The repository is public, so GitHub-hosted runners cost nothing.
 
 Dependabot (`.github/dependabot.yml`) stays off on a fork by default. Leave
