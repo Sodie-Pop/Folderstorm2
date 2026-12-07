@@ -1,3 +1,14 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Second Life viewer and Firestorm sources (indra/):
+//   newview/llviewerinventory.cpp
+//     Copyright (C) 2010-2026, Linden Research, Inc.
+//     originally LGPL 2.1 only
+// Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
+// Project, Inc. Translated to Rust and modified for this fork of Aurora
+// Viewer from November 2026 on (dates in the Git history). LGPL 2.1 code is
+// distributed here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! Folderstorm: the answers of the local assistant's read-only tools
 //! (folderstorm/plans/mcp.md), computed on the frame thread from the
 //! inventory model and the worn items. Pure functions of [`Ctx`], so the
