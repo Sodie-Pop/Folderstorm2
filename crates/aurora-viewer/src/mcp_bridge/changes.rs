@@ -466,7 +466,10 @@ fn items(tool: &str, args: &Value, cx: &Ctx) -> Result<Planned, ToolError> {
         if !matches!(item.asset_type, 5 | 6 | 13) {
             return Err(err(
                 ErrorCode::InvalidArguments,
-                format!("“{}” is not clothing, a body part or an object", item.name),
+                format!(
+                    "“{}” is not clothing, a body part or an object",
+                    super::tools::shown_name(inv, item)
+                ),
             ));
         }
         if !ids.contains(&original) {

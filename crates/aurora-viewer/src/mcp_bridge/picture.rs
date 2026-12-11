@@ -78,18 +78,17 @@ pub struct Request {
     pub height: Option<u32>,
     pub max_edge: u32,
     pub crop: Crop,
-    pub interface: bool,
     pub huds: bool,
     pub format: Format,
     pub save: bool,
 }
 
 /// What the photo job draws: the whole source at `size`, with or without
-/// the interface and the HUDs.
+/// the HUDs. Never the viewer's windows (folderstorm/plans/mcp.md, "Other
+/// residents").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Render {
     pub size: (u32, u32),
-    pub interface: bool,
     pub huds: bool,
 }
 
@@ -109,8 +108,7 @@ pub struct Plan {
 /// proportions (Folderstorm (C++)'s `camera_snapshot`). One side: the other
 /// follows the cropped source. Neither: the cropped source at its size in
 /// the window, its long edge brought down to `max_edge`. The photo is drawn
-/// so that the part kept has the pixels sent (`RENDER_MAX` at most); with
-/// the interface, at the window's own size, as it is on screen.
+/// so that the part kept has the pixels sent (`RENDER_MAX` at most).
 pub fn plan(req: &Request, window: (u32, u32), world: Option<(u32, u32)>) -> Plan {
     let window = (window.0.max(1), window.1.max(1));
     let source = match req.source {
@@ -137,11 +135,7 @@ pub fn plan(req: &Request, window: (u32, u32), world: Option<(u32, u32)>) -> Pla
     let ratio = f64::from(out.0) / f64::from(out.1.max(1));
     let (rw, rh) = if cw / ch > ratio { (ch * ratio, ch) } else { (cw, cw / ratio) };
     let (rx, ry) = (cx + (cw - rw) / 2.0, cy + (ch - rh) / 2.0);
-    let mut k = if req.interface {
-        1.0
-    } else {
-        (f64::from(out.0) / rw).max(f64::from(out.1) / rh)
-    };
+    let mut k = (f64::from(out.0) / rw).max(f64::from(out.1) / rh);
     if sw.max(sh) * k > f64::from(RENDER_MAX) {
         k = f64::from(RENDER_MAX) / sw.max(sh);
     }
@@ -156,7 +150,6 @@ pub fn plan(req: &Request, window: (u32, u32), world: Option<(u32, u32)>) -> Pla
     Plan {
         render: Render {
             size: render,
-            interface: req.interface,
             huds: req.huds,
         },
         cut: [x, y, w, h],

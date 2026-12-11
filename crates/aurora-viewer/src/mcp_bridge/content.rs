@@ -645,7 +645,7 @@ impl Content {
                             json!({
                                 "marker": format!("U+{:X}", marker as u32),
                                 "index": marker as u32 - FIRST_EMBEDDED_CHAR,
-                                "name": e.item.name,
+                                "name": super::tools::shown_name(inv, &e.item),
                                 "type": super::tools::kind(&e.item),
                                 "in_text": referenced.contains(&marker),
                             })

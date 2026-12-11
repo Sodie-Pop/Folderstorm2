@@ -239,7 +239,7 @@ impl Journal {
                         (f.map(|f| f.info.name.as_str()), f.map(|f| f.info.parent))
                     } else {
                         let it = inv.items.get(id);
-                        (it.map(|it| it.name.as_str()), it.map(|it| it.parent))
+                        (it.map(|it| super::tools::shown_name(inv, it)), it.map(|it| it.parent))
                     };
                     out["name"] = json!(name);
                     out["folder_id"] = json!(parent);

@@ -7598,7 +7598,7 @@ both open states and the selection count. Capture at frame 620.
 | `AURORA_DEMO_AREA_SEARCH=1\|market,select\|card\|filters\|table\|owners\|…` | Open Area Search on the plaza or a market of 360 pieces; options separated by commas |
 | `AURORA_DEMO_TEXTURE_LIBRARY=<mode>` | Compact inventory library with synthetic folders, eight types and thumbnails. |
 | `AURORA_DEMO_UNINSTALL=confirm\|running\|result\|left` | "Remove Aurora from this computer" as a dry run: its confirmation, or the result window. |
-| `AURORA_DEMO_MCP=1\|ask\|camera\|plan\|navigation\|content\|objects\|task-scripts\|script-testing\|building\|gestures` (Folderstorm2) | Turn on the local assistant bridge for this session only; with `AURORA_DEMO_OPTIONS=local-assistant`, open Preferences › Privacy › Local assistant. `ask`: Ask before changes, and a demo request that opens the Ask dialog. `camera`: the same, with two demo requests: frame the avatar (full body), then a 512 × 512 picture saved in the photo folder. `plan`: Ask before changes, and a 3-entry move plan previewed then executed, so that the dialog lists its rows. `navigation`: Ask before changes, a demo walk 8 m east, then a teleport back near the start (always asked), then `navigation_status` in the log. `content`: Ask before changes, a folder of demo notecards and scripts, and a notecard and a script read then saved, so that the dialog shows the item, the line counts and the changed lines, and the script answers a compile error. `objects`: Ask before changes, the plaza's cut box listed, then a copy of the demo script put into it ("… not running"). `task-scripts`: Ask before changes, the cut box listed, its door script read, an edit saved and compiled (asked), then the script reset (asked). `script-testing`: Ask before changes, the cut box listed, touched (asked: Allow once, Allow for this object this session, Refuse), its demo dialog listed and answered "Open" (asked), then a test recipe run after one approval that lists its steps (a channel step only within 20 m: `AURORA_DEMO_POS=150,124`). `building`: Ask before changes, the cut box read, moved up 0.5 m (asked), a cube rezzed 2 m east of the avatar (asked: the answer gives a candidate, never a confirmed id), then the demo notecard's permissions read and its next owner set to copy and modify (asked: "Set what next owners may do" is on Ask). `gestures` (with `AURORA_DEMO_GESTURES=mcp`, which seeds the demo gesture): Ask before changes, the demo gesture inspected then played (always asked: it says two lines, listed in the dialog), then a pose session of the avatar started (asked), its head turned (asked), the presets listed, the "Pointing" hand preset loaded (asked), the pose saved as a new file (always asked), and `pose_status` in the log. |
+| `AURORA_DEMO_MCP=1\|ask\|camera\|plan\|navigation\|content\|objects\|task-scripts\|script-testing\|building\|gestures\|world` (Folderstorm2) | Turn on the local assistant bridge for this session only; with `AURORA_DEMO_OPTIONS=local-assistant`, open Preferences › Privacy › Local assistant. `ask`: Ask before changes, and a demo request that opens the Ask dialog. `camera`: the same, with two demo requests: frame the avatar (full body), then a 512 × 512 picture saved in the photo folder. `plan`: Ask before changes, and a 3-entry move plan previewed then executed, so that the dialog lists its rows. `navigation`: Ask before changes, a demo walk 8 m east, then a teleport back near the start (always asked), then `navigation_status` in the log. `content`: Ask before changes, a folder of demo notecards and scripts, and a notecard and a script read then saved, so that the dialog shows the item, the line counts and the changed lines, and the script answers a compile error. `objects`: Ask before changes, the plaza's cut box listed, then a copy of the demo script put into it ("… not running"). `task-scripts`: Ask before changes, the cut box listed, its door script read, an edit saved and compiled (asked), then the script reset (asked). `script-testing`: Ask before changes, the cut box listed, touched (asked: Allow once, Allow for this object this session, Refuse), its demo dialog listed and answered "Open" (asked), then a test recipe run after one approval that lists its steps (a channel step only within 20 m: `AURORA_DEMO_POS=150,124`). `building`: Ask before changes, the cut box read, moved up 0.5 m (asked), a cube rezzed 2 m east of the avatar (asked: the answer gives a candidate, never a confirmed id), then the demo notecard's permissions read and its next owner set to copy and modify (asked: "Set what next owners may do" is on Ask). `world`: once in the world, the answers of `world_parcel`, `world_nearby_avatars`, `world_nearby_objects` and `world_audio_sources` in the log, where other residents are never named or identified ("Avatar 1", "someone_else"). `gestures` (with `AURORA_DEMO_GESTURES=mcp`, which seeds the demo gesture): Ask before changes, the demo gesture inspected then played (always asked: it says two lines, listed in the dialog), then a pose session of the avatar started (asked), its head turned (asked), the presets listed, the "Pointing" hand preset loaded (asked), the pose saved as a new file (always asked), and `pose_status` in the log. |
 
 `AURORA_DEMO_UNINSTALL` opens Preferences › Language and updates on the
 action. `confirm` shows the confirmation and its list (the demo's made-up
@@ -7658,7 +7658,8 @@ page. A real client can then call `camera_preset` (portrait, full body,
 front, back, left, right), `camera_shot`, `camera_reset`, `camera_snapshot`
 (the picture comes back as an image) and `inventory_snapshot_thumbnail` on a
 demo outfit (the Outfit Gallery shows the new picture). A picture with
-`interface: true` asks even with Camera on Allow. Capture the dialogs in
+`interface: true` is refused (`not_allowed`): an assistant's picture never
+shows the viewer's windows (chat, IMs, name tags). Capture the dialogs in
 English, French and Japanese.
 
 `AURORA_DEMO_MCP=plan` (Folderstorm2, folderstorm/plans/mcp-receipts.md
@@ -7862,6 +7863,16 @@ items, the demo balance drops by L$30, and the log reads
 `AURORA_DEMO_OPTIONS=local-assistant`, the Custom levels show the new
 row "Upload local files". Capture the dialog and the row in English, French
 and Japanese.
+
+`AURORA_DEMO_MCP=world` (Folderstorm2, folderstorm/plans/mcp.md "Other
+residents": `src/mcp_bridge/world.rs`): once the world shows, the demo logs
+`local assistant demo: world_parcel answered {…}`, then the same for
+`world_nearby_avatars`, `world_nearby_objects` and `world_audio_sources`.
+Other residents are never identified: each avatar is a label of that answer
+(`"label":"Avatar 1"`, nearest first) with its distance, whether it is in
+the region and whether it sits, and no name, id, friend mark or position;
+owners read `you`, `your_group`, `group` or `someone_else`. Check that
+"Violet", "Wolf" and the demo's resident ids appear nowhere in those lines.
 
 `AURORA_DEMO_AREA_SEARCH`: options separated by commas. `1` opens the window;
 `market` adds 360 pieces of furniture of several owners, creators, land impacts

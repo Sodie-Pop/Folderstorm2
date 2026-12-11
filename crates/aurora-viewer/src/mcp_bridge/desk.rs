@@ -481,8 +481,8 @@ impl Desk {
                 }
             }
         }
-        // Folderstorm: a teleport (and a picture with the interface) asks
-        // even on Allow, a call made in the process too
+        // Folderstorm: a teleport asks even on Allow, a call made in the
+        // process too
         if spec.class.is_some() && protocol::always_asks(&call.tool, &call.arguments) {
             call.ask = true;
         }
