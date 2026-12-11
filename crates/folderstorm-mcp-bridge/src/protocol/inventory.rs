@@ -163,7 +163,7 @@ pub fn search_filters(properties: &mut Value) {
     let time = |what: &str| json!({"type": "integer", "description": what});
     let extra = json!({
         "description": {"type": "string", "description": "Text the description must contain (case-insensitive); items only."},
-        "creator_id": {"type": "string", "description": "Only items made by this resident (UUID)."},
+        "created_by_you": flag("Only items you made yourself (true) or that someone else made (false)."),
         "worn": flag("Only items worn (true) or not worn (false)."),
         "copyable": flag("Only items you may (true) or may not (false) copy."),
         "modifiable": flag("Only items you may (true) or may not (false) modify."),
@@ -183,7 +183,7 @@ pub fn search_filters(properties: &mut Value) {
 /// The names `inventory_search` takes on top of phase 1's.
 pub const SEARCH_FILTERS: &[&str] = &[
     "description",
-    "creator_id",
+    "created_by_you",
     "worn",
     "copyable",
     "modifiable",

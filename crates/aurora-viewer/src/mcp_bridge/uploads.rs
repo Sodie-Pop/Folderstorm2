@@ -479,7 +479,8 @@ impl Uploads {
     }
 
     /// `inventory_snapshot_upload`'s arguments, checked before its picture
-    /// is taken: the studio's request (PNG, no interface, not saved).
+    /// is taken: the studio's request (PNG, not saved; never the viewer's
+    /// windows, as every assistant picture).
     pub fn snapshot_plan(&self, call: &Pending, cx: &Ctx) -> Result<Planned, ToolError> {
         ready(cx)?;
         let args = &call.arguments;
@@ -507,7 +508,6 @@ impl Uploads {
         picture.insert("format".into(), json!("png"));
         let mut request = super::camera::snapshot_request(&Value::Object(picture))?;
         request.save = false;
-        request.interface = false;
         let destination = destination(args, cx, actions::system(cx.inv, FT_SNAPSHOT))?;
         snapshot_name(args)?;
         let thumbnail = thumbnail_target(args, cx)?;

@@ -243,7 +243,7 @@ fn outfit_items(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {
 #[derive(Debug, Default)]
 pub struct Filters {
     description: Option<String>,
-    creator: Option<Uuid>,
+    created_by_you: Option<bool>,
     worn: Option<bool>,
     copyable: Option<bool>,
     modifiable: Option<bool>,
@@ -298,7 +298,7 @@ impl Filters {
         };
         Ok(Filters {
             description,
-            creator: uuid_arg(args, "creator_id")?,
+            created_by_you: flag(args, "created_by_you")?,
             worn: flag(args, "worn")?,
             copyable: flag(args, "copyable")?,
             modifiable: flag(args, "modifiable")?,
@@ -313,7 +313,7 @@ impl Filters {
     /// Whether only items can match (a filter folders do not have).
     pub fn items_only(&self) -> bool {
         self.description.is_some()
-            || self.creator.is_some()
+            || self.created_by_you.is_some()
             || self.worn.is_some()
             || self.copyable.is_some()
             || self.modifiable.is_some()
@@ -327,8 +327,10 @@ impl Filters {
         !self.items_only() && self.favorite.is_none_or(|f| actions::is_favorite(cx.inv, folder) == f)
     }
 
-    /// An item: a link is judged by its original (its rights, its creator,
-    /// whether it is worn), as the inventory's filters judge it.
+    /// An item: a link is judged by its original (its rights, who made it,
+    /// whether it is worn), as the inventory's filters judge it. Only
+    /// whether the user made it: no other resident's id is taken or given
+    /// (folderstorm/plans/mcp.md, "Other residents").
     pub fn item_ok(&self, cx: &Ctx, item: &InvItem) -> bool {
         let inv = cx.inv;
         let link = matches!(item.asset_type, 24 | 25);
@@ -343,7 +345,7 @@ impl Filters {
         let original = actions::original(inv, item.id).and_then(|id| inv.items.get(&id)).unwrap_or(item);
         let held = actions::held(inv, original);
         self.description.as_ref().is_none_or(|d| item.desc.to_lowercase().contains(d))
-            && self.creator.is_none_or(|c| original.creator == c)
+            && self.created_by_you.is_none_or(|mine| (original.creator == inv.owner) == mine)
             && self.worn.is_none_or(|w| cx.worn.contains(&original.id) == w)
             && self.copyable.is_none_or(|c| (held & actions::COPY != 0) == c)
             && self.modifiable.is_none_or(|m| (held & actions::MODIFY != 0) == m)

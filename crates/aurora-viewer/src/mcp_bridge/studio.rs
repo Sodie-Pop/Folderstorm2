@@ -494,7 +494,6 @@ fn encode(
             Source::Window => "window",
             Source::World => "world",
         },
-        "interface": plan.render.interface,
         "huds": plan.render.huds,
     });
     if let Some(quality) = encoded.quality {

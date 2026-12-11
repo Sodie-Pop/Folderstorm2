@@ -161,6 +161,27 @@ fn status(cx: &Ctx) -> Value {
     })
 }
 
+/// LLAssetType::AT_CALLINGCARD. A calling card is named after the resident
+/// it is for, and that resident is its creator.
+pub(super) const AT_CALLING_CARD: i32 = 2;
+/// The only name an assistant reads for a calling card.
+pub(super) const CALLING_CARD_NAME: &str = "Calling card";
+
+/// An item's name as an assistant reads it: a calling card's would name a
+/// friend, so every calling card is just "Calling card", and so is a link
+/// to one (a link carries its target's name) (folderstorm/plans/mcp.md,
+/// "Other residents"). Searches match this name too, so a query cannot find
+/// a friend's card by their name.
+pub(super) fn shown_name<'a>(inv: &Inventory, item: &'a InvItem) -> &'a str {
+    if calling_card(inv, item) { CALLING_CARD_NAME } else { &item.name }
+}
+
+/// A calling card, or a link to one.
+pub(super) fn calling_card(inv: &Inventory, item: &InvItem) -> bool {
+    item.asset_type == AT_CALLING_CARD
+        || (item.asset_type == 24 && inv.items.get(&item.asset_id).is_some_and(|t| t.asset_type == AT_CALLING_CARD))
+}
+
 /// The kind of an item, from its asset and inventory types
 /// (LLAssetType / LLInventoryType).
 pub(super) fn kind(item: &InvItem) -> &'static str {
@@ -362,7 +383,7 @@ pub(super) fn library(inv: &Inventory, folder: Uuid) -> bool {
 pub(super) fn item_entry(cx: &Ctx, item: &InvItem) -> Value {
     let mut entry = json!({
         "id": item.id,
-        "name": item.name,
+        "name": shown_name(cx.inv, item),
         "type": kind(item),
         "folder_id": item.parent,
         "path": path(cx.inv, item.parent),
@@ -458,9 +479,12 @@ fn search(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {
     }
     if wanted.is_none_or(|w| w != "folder") {
         for item in inv.items.values() {
-            if wanted.is_none_or(|w| w == kind(item)) && name_ok(&item.name) && place_ok(item.id, item.parent) && filters.item_ok(cx, item)
+            if wanted.is_none_or(|w| w == kind(item))
+                && name_ok(shown_name(inv, item))
+                && place_ok(item.id, item.parent)
+                && filters.item_ok(cx, item)
             {
-                found.push((item.name.to_lowercase(), item.id, false));
+                found.push((shown_name(inv, item).to_lowercase(), item.id, false));
             }
         }
     }
@@ -529,8 +553,11 @@ pub(super) fn item(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {
     let item = inv.items.get(&id).ok_or_else(|| err(ErrorCode::NotFound, "no such item"))?;
     let held = actions::held(inv, item);
     let mut out = item_entry(cx, item);
-    out["description"] = json!(item.desc);
-    out["creator_id"] = json!(item.creator);
+    let calling_card = item.asset_type == AT_CALLING_CARD;
+    out["description"] = json!(if calling_card { "" } else { item.desc.as_str() });
+    // whether the user made it, never who did (folderstorm/plans/mcp.md,
+    // "Other residents")
+    out["created_by_you"] = json!(item.creator == inv.owner);
     out["created"] = json!(item.created_at);
     out["library"] = json!(library(inv, item.parent));
     out["in_trash"] = json!(inv.in_folder_type(item.id, FT_TRASH));
@@ -546,7 +573,7 @@ pub(super) fn item(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {
             let target = inv.items.get(&item.asset_id);
             out["link"] = json!({
                 "target_id": item.asset_id,
-                "target_name": target.map(|t| t.name.as_str()),
+                "target_name": target.map(|t| shown_name(inv, t)),
                 "target_type": target.map(kind),
                 "broken": target.is_none() && inv.broken(&item.asset_id),
             });
@@ -560,8 +587,9 @@ pub(super) fn item(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {
             });
         }
         _ => {
-            // LLViewerInventoryItem::getProtectedAssetUUID: full permissions only
-            let shown = held & actions::FULL == actions::FULL;
+            // LLViewerInventoryItem::getProtectedAssetUUID: full permissions
+            // only, and never a calling card's (it would point at a resident)
+            let shown = held & actions::FULL == actions::FULL && !calling_card;
             if shown && !item.asset_id.is_nil() {
                 out["asset_id"] = json!(item.asset_id);
             }

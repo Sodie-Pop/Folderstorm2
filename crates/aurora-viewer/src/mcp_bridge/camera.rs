@@ -434,9 +434,14 @@ pub fn snapshot_request(args: &Value) -> Result<Request, ToolError> {
         }
         _ => return Err(invalid("`crop` is an object")),
     };
-    let interface = flag(args, "interface")?;
-    if interface && source == Source::World {
-        return Err(invalid("the interface is only in a picture of the whole window (`source: window`)"));
+    // never the viewer's windows: chat, IMs and name tags show other
+    // residents' words and names (folderstorm/plans/mcp.md, "Other
+    // residents"). `false`, an older client's default, is still taken.
+    if flag(args, "interface")? {
+        return Err(err(
+            ErrorCode::NotAllowed,
+            "an assistant's picture never shows the viewer's windows (chat, IMs, name tags): only the world, and the HUDs if asked",
+        ));
     }
     Ok(Request {
         source,
@@ -444,7 +449,6 @@ pub fn snapshot_request(args: &Value) -> Result<Request, ToolError> {
         height: edge(args, "height")?,
         max_edge: edge(args, "max_edge")?.unwrap_or(SNAPSHOT_EDGE_DEFAULT),
         crop,
-        interface,
         huds: flag(args, "huds")?,
         format,
         save: flag(args, "save")?,
@@ -453,9 +457,7 @@ pub fn snapshot_request(args: &Value) -> Result<Request, ToolError> {
 
 fn snapshot_summary(request: &Request) -> String {
     use aurora_i18n::tr;
-    let what = if request.interface {
-        tr!("fs-mcp-ask-snapshot-interface")
-    } else if request.huds {
+    let what = if request.huds {
         tr!("fs-mcp-ask-snapshot-huds")
     } else {
         tr!("fs-mcp-ask-snapshot")

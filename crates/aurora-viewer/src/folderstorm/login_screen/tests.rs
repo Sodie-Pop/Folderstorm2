@@ -142,7 +142,7 @@ fn assert_inside(ctx: &egui::Context, names: &[&str], monitor: Rect) {
 const SCREEN: [&str; 7] = [
     "login_area",
     "login_news",
-    "login_version",
+    "login_footer_version",
     "login_links",
     "login_settings",
     "login_accessibility",
