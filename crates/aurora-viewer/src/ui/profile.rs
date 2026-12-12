@@ -829,7 +829,16 @@ impl ProfileUi {
                 let ui = &mut child;
                 match w.tab {
                     TAB_FEED => feed_tab(ui, &c, w, web),
-                    TAB_PICKS => picks_tab(ui, &c, emoji, w, want_names, &mut self.wanted_images, &mut actions),
+                    TAB_PICKS => picks_tab(
+                        ui,
+                        &c,
+                        emoji,
+                        w,
+                        want_names,
+                        &mut self.wanted_images,
+                        &mut actions,
+                        &mut pick_picture,
+                    ),
                     TAB_CLASSIFIEDS => classifieds_tab(ui, &c, emoji, w, want_names, &mut self.wanted_images, &mut actions),
                     TAB_RL => first_life_tab(
                         ui,
@@ -1994,6 +2003,7 @@ fn picks_tab(
     want_names: &mut HashSet<Uuid>,
     wanted_images: &mut HashSet<Uuid>,
     actions: &mut Vec<ProfileAction>,
+    pick_picture: &mut Option<(PictureSlot, Uuid)>, // Folderstorm: our pick's picture (pick_detail)
 ) {
     let (p, world, own) = (c.p, c.world, c.own);
     let Some(pr) = world.profiles.get(&w.id) else {
@@ -2084,7 +2094,9 @@ fn picks_tab(
                     .id_salt(("pick", sel))
                     .max_height(height)
                     .auto_shrink([false, true])
-                    .show(ui, |ui| pick_detail(ui, c, emoji, w, sel, want_names, wanted_images, actions));
+                    .show(ui, |ui| {
+                        pick_detail(ui, c, emoji, w, sel, want_names, wanted_images, actions, pick_picture)
+                    });
             }
         });
     });
@@ -2150,6 +2162,7 @@ fn pick_detail(
     want_names: &mut HashSet<Uuid>,
     wanted_images: &mut HashSet<Uuid>,
     actions: &mut Vec<ProfileAction>,
+    pick_picture: &mut Option<(PictureSlot, Uuid)>, // Folderstorm: our pick's picture changed here
 ) {
     let (p, world, own) = (c.p, c.world, c.own);
     let info = world.profiles.picks.get(&sel);
@@ -2177,19 +2190,34 @@ fn pick_detail(
     if !snapshot.is_nil() {
         wanted_images.insert(snapshot);
     }
-    if widgets::picture(
+    let picture = widgets::picture(
         ui,
         p,
         c.images.get(&snapshot),
         Vec2::new(picture_w, picture_w * 179.0 / 290.0),
         "user-filled",
         "",
-    )
-    .on_hover_text(aurora_i18n::tr!("ui-profile-aurora-big-photo"))
-    .clicked()
+    );
+    // Folderstorm: our own pick's picture is chosen here, or a texture dropped
+    // on it (bug report 0000006), as in the Legacy Viewer's pick panel
+    let editable = own && w.pick_edit.is_some();
+    if let Some(asset) = crate::folderstorm::pick_picture::dropped(ui, p, world, picture.rect, editable)
+        && let Some((e, _)) = w.pick_edit.as_mut()
     {
-        // Same read-only preview as the Aurora profile: no asset id or export.
-        w.open_photo(PictureSlot::Pick(w.id), snapshot);
+        e.snapshot = asset;
+    }
+    let tip = if editable {
+        aurora_i18n::tr!("ui-profile-aurora-change-image")
+    } else {
+        aurora_i18n::tr!("ui-profile-aurora-big-photo")
+    };
+    if picture.on_hover_text(tip).clicked() {
+        if editable {
+            *pick_picture = Some((PictureSlot::Pick(w.id), snapshot));
+        } else {
+            // Same read-only preview as the Aurora profile: no asset id or export.
+            w.open_photo(PictureSlot::Pick(w.id), snapshot);
+        }
     }
     ui.label(RichText::new(aurora_i18n::tr!("common-name-2")).size(12.0).strong().color(p.ink));
     if let (true, Some((e, _))) = (own, w.pick_edit.as_mut()) {
@@ -2745,7 +2773,16 @@ mod tests {
         w.demo_new_pick = true;
         let mut actions = Vec::new();
         Frames::new().run(Vec::new(), &mut |ui: &mut egui::Ui| {
-            picks_tab(ui, &c, &mut emoji, &mut w, &mut HashSet::new(), &mut HashSet::new(), &mut actions);
+            picks_tab(
+                ui,
+                &c,
+                &mut emoji,
+                &mut w,
+                &mut HashSet::new(),
+                &mut HashSet::new(),
+                &mut actions,
+                &mut None,
+            );
         });
         assert!(!w.demo_new_pick, "New was clicked");
         assert_eq!(w.pick_sel, Some(Uuid::nil()));
@@ -2873,7 +2910,17 @@ mod tests {
                 let mut child = ui
                     .new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(egui::pos2(40.0, 40.0), Vec2::new(300.0, 700.0))));
                 if is_pick {
-                    pick_detail(&mut child, &c, &mut emoji, &mut w, pick.id, &mut names, &mut wanted, &mut actions);
+                    pick_detail(
+                        &mut child,
+                        &c,
+                        &mut emoji,
+                        &mut w,
+                        pick.id,
+                        &mut names,
+                        &mut wanted,
+                        &mut actions,
+                        &mut None,
+                    );
                 } else {
                     classified_detail(
                         &mut child,

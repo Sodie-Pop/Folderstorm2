@@ -484,6 +484,12 @@ fn feature(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, v: &PickView, editi
                     *env.pick_picture = Some((PictureSlot::Pick(w.id), v.snapshot));
                 }
             }
+            // Folderstorm: a texture dropped on our pick's picture while editing (bug report 0000006)
+            if let Some(asset) = crate::folderstorm::pick_picture::dropped(ui, p, env.world, rect, editing)
+                && let Some((e, _)) = w.pick_edit.as_mut()
+            {
+                e.snapshot = asset;
+            }
             ui.vertical(|ui| body(ui, env, w));
         });
     });
