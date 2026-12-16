@@ -35,6 +35,12 @@ GitHub turns Actions off on a fork until its owner enables them.
 
 Upstream's `.github/CODEOWNERS` (since the 2026-12-07 sync) names Aurora's maintainers: GitHub asks reviews only of owners who can write to the repository, so on the fork it asks none. It stays as upstream's.
 
+Upstream's `.coderabbit.yaml` (since the 2026-12-16 sync) configures the
+CodeRabbit review app on Aurora's repository. The app is not installed on the
+fork, so the file does nothing here; it stays as upstream's. The two steps
+that `ci.yml` gained at the same sync (`test-prs.ps1`,
+`test-review-threads.ps1`) only test upstream's scripts, with no token.
+
 The repository is public, so GitHub-hosted runners cost nothing.
 
 Dependabot (`.github/dependabot.yml`) stays off on a fork by default. Leave
