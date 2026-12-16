@@ -19,6 +19,7 @@ mod folderstorm; // Folderstorm: the local assistant's playback (mcp-gestures.md
 pub mod keys;
 #[cfg(test)]
 mod tests;
+pub mod voice_level;
 #[cfg(windows)]
 mod windows;
 
