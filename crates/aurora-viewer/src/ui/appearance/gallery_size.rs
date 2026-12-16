@@ -1,3 +1,13 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Folderstorm (C++) sources, a fork of Firestorm (indra/, doc/):
+//   doc/help.md, "Outfit Gallery"
+//     Copyright (C) Folderstorm contributors
+//     originally LGPL 2.1
+// Translated to Rust and modified for this fork of Aurora Viewer from
+// November 2026 on (dates in the Git history). LGPL 2.1 code is distributed
+// here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! Folderstorm: the Outfit Gallery's thumbnail size.
 //!
 //! Port of Folderstorm's gallery thumbnail slider (doc/help.md "Outfit

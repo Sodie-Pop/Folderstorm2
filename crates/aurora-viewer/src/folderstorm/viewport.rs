@@ -1,3 +1,13 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Folderstorm (C++) sources, a fork of Firestorm (indra/, doc/):
+//   doc/help.md, "Wide-screen layout"
+//     Copyright (C) Folderstorm contributors
+//     originally LGPL 2.1
+// Translated to Rust and modified for this fork of Aurora Viewer from
+// November 2026 on (dates in the Git history). LGPL 2.1 code is distributed
+// here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! Folderstorm: a custom world viewport.
 //!
 //! Port of Folderstorm's custom world viewport (doc/help.md "Wide-screen
@@ -403,9 +413,22 @@ pub fn monitors(ctx: &egui::Context) -> Option<MonitorLayout> {
 }
 
 /// The rectangle the bars are laid out in: the world viewport's when they
-/// stay inside it, the window's otherwise.
+/// stay inside it, the window's otherwise. In the points of the code that
+/// runs now, as upstream's `ui::bar_scale::screen`: the bars' own inside a
+/// bar scale's scope.
 pub fn bars_screen(ctx: &egui::Context) -> egui::Rect {
-    confined_bars(ctx).unwrap_or_else(|| ctx.content_rect())
+    local(ctx, confined_bars(ctx).unwrap_or_else(|| ctx.content_rect()))
+}
+
+/// A rectangle of the window's points in the points of the code that runs
+/// now: the bars' own inside a bar scale's scope (`ui::bar_scale`), the
+/// windows' elsewhere.
+pub fn local(ctx: &egui::Context, rect: egui::Rect) -> egui::Rect {
+    if crate::ui::bar_scale::inside(ctx) {
+        crate::ui::bar_scale::scaled(rect, 1.0 / crate::ui::bar_scale::ratio(ctx))
+    } else {
+        rect
+    }
 }
 
 /// Whether the HUD attachments may be kept on screen in `view` (the hook of

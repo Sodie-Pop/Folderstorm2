@@ -24,6 +24,7 @@ GitHub turns Actions off on a fork until its owner enables them.
 | Fuzz (`fuzz.yml`) | Disable | Nightly fuzzing of upstream's parsers. Upstream already runs it. |
 | PR description (`pr-description.yml`) | Disable | Upstream's bot that enforces its PR template and labels. |
 | Review slots (`pr-slots.yml`) | Disable | Upstream's limit on outside contributors' PRs. |
+| Issue lure guard (`issue-lure-guard.yml`) | **Keep** | Added by the 2026-12-01 sync. Hides a comment on an issue from an account a few days old, outside the repository, that links an archive, an executable or a file host (malware passed off as a fix), and warns the reporter on the issue. Its token may write issues only, and it never blocks an account. Without the `LURE_GUARD_DISCORD_WEBHOOK` secret it only logs a warning in place of upstream's Discord alert. Disable it in the Actions tab if the fork's issues should stay untouched. |
 | Crash triage (`crash-triage.yml`) | Disable | Sorts crash reports filed as issues on Aurora's repository. |
 | Wiki (`wiki.yml`) | Disable | Publishes upstream's guides to the repository wiki. |
 | Release (`release.yml`) | Disable | Builds and publishes "Aurora-Viewer" zips on a version tag, with Aurora's update policy. The fork releases with the local script of [RELEASING.md](RELEASING.md) or `folderstorm-release.yml` instead. Since the 2026-11-24 sync, Release and Nightly also check that an admin started them (`.github/actions/release-admin`) and sign each `.sha256` file and the update policy with the `UPDATE_SIGNING_KEY*` secrets of a `release` environment (`scripts/sign-release.ps1`), which the fork does not have: see [FOLLOW-UPS.md](FOLLOW-UPS.md), "Signed updates". |
@@ -31,6 +32,8 @@ GitHub turns Actions off on a fork until its owner enables them.
 | Folderstorm release build (`folderstorm-release.yml`) | **Keep** | Ours: a draft GitHub release from a version, or a test build artifact (see below). |
 | Media plugins (`media-plugins.yml`) | Disable | Manual only. Builds the media plugin packs. Aurora's published packs can be used instead. |
 | FFmpeg pack (`ffmpeg-pack.yml`) | Disable | Builds the Director's ffmpeg pack, on a pull request that changes `scripts/ffmpeg-pack.sh` or by hand, with macOS jobs that never start on the fork. The viewer downloads Aurora's published pack instead (see BRANDING.md). |
+
+Upstream's `.github/CODEOWNERS` (since the 2026-12-07 sync) names Aurora's maintainers: GitHub asks reviews only of owners who can write to the repository, so on the fork it asks none. It stays as upstream's.
 
 The repository is public, so GitHub-hosted runners cost nothing.
 

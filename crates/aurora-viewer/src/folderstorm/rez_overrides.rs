@@ -1,3 +1,15 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Second Life viewer and Firestorm sources (indra/):
+//   newview/llsidepaneliteminfo.cpp, newview/llfloaterproperties.cpp,
+//   llinventory/llinventorydefines.h
+//     Copyright (C) 2010-2026, Linden Research, Inc.
+//     originally LGPL 2.1 only
+// Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
+// Project, Inc. Translated to Rust and modified for this fork of Aurora
+// Viewer from November 2026 on (dates in the Git history). LGPL 2.1 code is
+// distributed here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! Rez overrides of a stored object: the inventory flags that make the
 //! simulator apply an item's edited permissions and sale terms when the
 //! object is rezzed, instead of those saved in its asset.

@@ -145,7 +145,7 @@ mod tests {
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
-                crate::ui::update::show_real(ui.ctx(), &p, &icons, updater, &mut settings, rt.handle());
+                crate::ui::update::show_real(ui.ctx(), &p, &icons, None, &[], updater, &mut settings, rt.handle());
             });
             output.textures_delta.clear();
             texts = output
