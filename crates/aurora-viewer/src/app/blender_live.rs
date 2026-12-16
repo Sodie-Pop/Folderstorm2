@@ -32,6 +32,57 @@ impl App {
 
     pub(super) fn show_blender_live(&mut self, ctx: &egui::Context, palette: &Palette) {
         self.blender_live.edit_linked = self.settings.build.edit_linked;
+        // what only its window and its Undo over the world show: not made
+        // again every frame while neither is up (0.05 ms a frame on the
+        // grid: the attachment points named, translated and sorted, the
+        // worn shape looked up twice)
+        if self.blender_live.open || self.blender_live.undo.is_some() {
+            self.blender_live_choices();
+        }
+        let can_upload = !self.imports.busy()
+            && self.imports.pending_files.is_none()
+            && self.imports.entries.len() < 512
+            && !self.blender_live.import.busy();
+        self.blender_live.update_thumbnails(&self.scene.jobs, &self.world.avatar_lib, ctx);
+        if self.blender_live.show(ctx, palette, can_upload) {
+            self.blender_live.start_requested = true;
+        }
+        if std::mem::take(&mut self.blender_live.save_addon) {
+            self.blender_live.addon.save(&self.scene.jobs, ctx);
+        }
+        if std::mem::take(&mut self.blender_live.save_maya_addon) {
+            self.blender_live.maya_addon.save(&self.scene.jobs, ctx);
+        }
+        if let Some(action) = self.blender_live.shape.requested.take() {
+            self.send_blender_shape(action);
+        }
+        let choose = std::mem::take(&mut self.blender_live.installer_choose);
+        let scan = std::mem::take(&mut self.blender_live.installer_scan);
+        if choose {
+            self.blender_live.installer.choose(ctx);
+        } else if scan {
+            self.blender_live.installer.scan(ctx);
+        }
+        if let Some(executable) = self.blender_live.installer_target.take() {
+            self.blender_live.installer.install(executable, ctx);
+        }
+        if let Some(id) = self.blender_live.upload_requested.take()
+            && can_upload
+            && let Some(snapshot) = &self.blender_live.snapshot
+            && let Some(source) = snapshot.sources.iter().find(|source| source.id == id)
+        {
+            if self.demo && std::env::var("AURORA_DEMO_BLENDER_LIVE").as_deref() == Ok("upload") {
+                self.imports
+                    .open_live_mesh(source.clone(), snapshot.images.clone(), &self.scene.jobs, ctx);
+            } else {
+                self.blender_live.request_import(id);
+            }
+        }
+    }
+
+    /// The attachment points the window offers, by name, and whether the
+    /// worn shape can be sent and applied.
+    fn blender_live_choices(&mut self) {
         self.blender_live.attach_choices = self
             .world
             .avatar_lib
@@ -55,45 +106,6 @@ impl App {
         self.blender_live.shape.apply_blocked = crate::blender_live::shape::editable(&self.world)
             .and_then(|_| self.blender_live.shape_apply_connection())
             .err();
-        let can_upload = !self.imports.busy()
-            && self.imports.pending_files.is_none()
-            && self.imports.entries.len() < 512
-            && !self.blender_live.import.busy();
-        self.blender_live.update_thumbnails(&self.scene.jobs, &self.world.avatar_lib, ctx);
-        if self.blender_live.show(ctx, palette, can_upload) {
-            self.blender_live.start_requested = true;
-        }
-        if std::mem::take(&mut self.blender_live.save_addon) {
-            self.blender_live.addon.save(&self.scene.jobs, ctx);
-        }
-        if std::mem::take(&mut self.blender_live.save_maya_addon) {
-            self.blender_live.maya_addon.save(&self.scene.jobs, ctx);
-        }
-        if let Some(action) = self.blender_live.shape.requested.take() {
-            self.send_blender_shape(action);
-        }
-        let choose = std::mem::take(&mut self.blender_live.installer_choose);
-        let scan = std::mem::take(&mut self.blender_live.installer_scan);
-        if choose {
-            self.blender_live.installer.choose(&self.scene.jobs, ctx);
-        } else if scan {
-            self.blender_live.installer.scan(&self.scene.jobs, ctx);
-        }
-        if let Some(executable) = self.blender_live.installer_target.take() {
-            self.blender_live.installer.install(executable, &self.scene.jobs, ctx);
-        }
-        if let Some(id) = self.blender_live.upload_requested.take()
-            && can_upload
-            && let Some(snapshot) = &self.blender_live.snapshot
-            && let Some(source) = snapshot.sources.iter().find(|source| source.id == id)
-        {
-            if self.demo && std::env::var("AURORA_DEMO_BLENDER_LIVE").as_deref() == Ok("upload") {
-                self.imports
-                    .open_live_mesh(source.clone(), snapshot.images.clone(), &self.scene.jobs, ctx);
-            } else {
-                self.blender_live.request_import(id);
-            }
-        }
     }
 
     pub(super) fn clear_blender_preview(&mut self) {
@@ -608,7 +620,7 @@ impl App {
         if !self.scene.install_preview_images(&snapshot.images, renderer) {
             let scene = &self.scene;
             self.blender_live
-                .restage_missing(renderer.staging_pool(), |id| scene.has_preview_image(id));
+                .restage_missing(renderer.staging_pool(), &scene.jobs, |id| scene.has_preview_image(id));
             return;
         }
         let scene = &self.scene;
