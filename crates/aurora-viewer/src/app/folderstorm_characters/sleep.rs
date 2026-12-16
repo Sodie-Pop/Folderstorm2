@@ -126,6 +126,7 @@ impl App {
             mut renderer,
             egui_state,
             window,
+            layout_watch,
             ..
         } = gfx;
         let maximized = window.is_maximized();
@@ -153,6 +154,7 @@ impl App {
             window,
             maximized,
             since: now,
+            layout_watch,
         });
         log::info!(
             "session memory: hibernating after {} s minimised, renderer dropped in {} ms (was {driver_mb} MB taken from the driver)",
@@ -273,6 +275,9 @@ impl App {
             // (it was shown before it slept)
             shown: true,
             maximize_on_show: asleep.maximized,
+            fullscreen_on_show: None,
+            unpresented: None,
+            layout_watch: asleep.layout_watch,
         });
         // the new egui renderer has none of egui's textures
         self.egui_replay = true;
