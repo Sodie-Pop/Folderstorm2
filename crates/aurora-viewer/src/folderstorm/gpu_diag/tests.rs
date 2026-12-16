@@ -117,6 +117,7 @@ fn the_verdict_words_of_the_renderer_map_to_hang_or_fault() {
     assert_eq!(Work::from_verdict(v[1]), Some(Work::Hang));
     assert_eq!(Work::from_verdict(v[2]), Some(Work::Fault));
     assert_eq!(Work::from_verdict(v[3]), Some(Work::Undecided));
+    assert_eq!(Work::from_verdict(v[4]), Some(Work::Hang));
     assert_eq!(Work::from_verdict("something else"), None);
 }
 
