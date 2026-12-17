@@ -4633,7 +4633,10 @@ impl App {
             return;
         }
         if let NetEvent::MeshQuoted { request, result } = ev {
-            self.imports.mesh_quoted(request, result);
+            // Folderstorm: route the assistant's one-use offer to its own plan.
+            if !crate::mcp_bridge::mesh_quoted(request, &result) {
+                self.imports.mesh_quoted(request, result);
+            }
             return;
         }
         if let NetEvent::AssetUploaded { request, result } = ev {

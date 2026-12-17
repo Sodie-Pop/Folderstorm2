@@ -3,8 +3,7 @@
 //! and the texture mode of its `inventory_snapshot_upload`, with their
 //! names. Local files only, on the machine running the viewer: a preview
 //! reads, hashes and prices them and keeps the bytes as a plan; the execute
-//! uploads that plan once, after the user's click in the viewer whenever it
-//! costs L$. Kept apart from the other catalogues; [`super::all`] lists
+//! uploads that plan once, using a confirmed allowance or individual approval. Kept apart from the other catalogues; [`super::all`] lists
 //! every group.
 
 use super::{CHANGE_WAIT, SNAPSHOT_EDGE_MAX, SNAPSHOT_EDGE_MIN, SNAPSHOT_WAIT, ToolSpec};
@@ -16,6 +15,7 @@ pub const PREVIEW: &str = "inventory_upload_preview";
 pub const EXECUTE: &str = "inventory_upload_execute";
 pub const STATUS: &str = "inventory_upload_status";
 pub const CANCEL: &str = "inventory_upload_cancel";
+pub const MESH_PREVIEW: &str = "inventory_upload_mesh_preview";
 pub const MESH_REVIEW: &str = "inventory_upload_mesh_review";
 pub const SNAPSHOT: &str = "inventory_snapshot_upload";
 
@@ -61,7 +61,8 @@ pub fn answers_early(tool: &str) -> bool {
     tool == EXECUTE
 }
 
-const PLAN_ID: &str = "The plan_id a preview (inventory_upload_preview or inventory_snapshot_upload) answered.";
+const PLAN_ID: &str =
+    "The plan_id a preview (inventory_upload_preview, inventory_upload_mesh_preview or inventory_snapshot_upload) answered.";
 
 fn folder_properties() -> Value {
     json!({
@@ -110,6 +111,51 @@ fn cancel_schema() -> Value {
     })
 }
 
+fn mesh_preview_schema() -> Value {
+    let boolean = json!({"type":"boolean"});
+    let path =
+        json!({"type":"string","maxLength":PATH_BYTES_MAX,"description":"Absolute local .dae, .gltf or .glb path on the viewer machine."});
+    let lod = json!({
+        "type":"object","additionalProperties":false,
+        "properties":{
+            "source":{"type":"string","enum":["file","legacy","reliable","above"],"description":"High defaults to the main file and cannot use above. For a lower file supply path. Generated levels use triangles or error."},
+            "path":path, "triangles":{"type":"integer","minimum":1},
+            "error":{"type":"number","minimum":0,"maximum":1,"description":"Error fraction instead of a triangle target."}
+        },"required":["source"]
+    });
+    let physics = json!({"type":"object","additionalProperties":false,"properties":{
+        "source":{"type":"string","enum":["convex","lowest","low","medium","high","bounds","file","cube","hexagon","preset"]},
+        "path":path,"decompose":boolean,
+        "resolution":{"type":"integer","minimum":200000,"maximum":2000000},
+        "max_hulls":{"type":"integer","minimum":1,"maximum":256},
+        "max_vertices":{"type":"integer","minimum":3,"maximum":256},
+        "tolerance":{"type":"number","minimum":0.0001,"maximum":99},
+        "fill_mode":{"type":"string","enum":["flood","surface","raycast"]},
+        "retain":{"type":"number","minimum":0.01,"maximum":1,"description":"Fraction of physics triangles to retain."}
+    }});
+    let permissions = json!({"type":"object","additionalProperties":false,"properties":{
+        "copy":boolean,"modify":boolean,"transfer":boolean,"share_group":boolean,"everyone_copy":boolean
+    },"required":["copy","modify","transfer"]});
+    let mut props = folder_properties();
+    props["file"] = path;
+    props["name"] = json!({"type":"string","maxLength":63});
+    props["description"] = json!({"type":"string","maxLength":127});
+    props["model_limit"] = json!({"type":"integer","minimum":0,"maximum":u32::MAX,"description":"Native mesh importer limit for generated models per source. Defaults to the viewer setting."});
+    props["timeout_secs"] = json!({"type":"integer","minimum":1,"maximum":36000,"description":"Mesh upload timeout in seconds."});
+    props["scale"] = json!({"type":"number","minimum":0.01});
+    for key in ["textures", "skin", "joints", "lock_scale", "normals", "lossless_small"] {
+        props[key] = boolean.clone();
+    }
+    props["pelvis"] = json!({"type":"number","minimum":-3,"maximum":3});
+    props["crease"] = json!({"type":"number","minimum":0,"maximum":180});
+    props["max_texture_dimension"] = json!({"type":"integer","enum":TEXTURE_DIMENSIONS});
+    props["texture_folder_id"] = json!({"type":"string","description":"Inventory folder UUID for the mesh textures."});
+    props["lods"] = json!({"type":"object","additionalProperties":false,"properties":{"high":lod,"medium":lod,"low":lod,"lowest":lod}});
+    props["physics"] = physics;
+    props["permissions"] = permissions;
+    json!({"type":"object","properties":props,"required":["file"],"additionalProperties":false})
+}
+
 fn mesh_schema() -> Value {
     json!({
         "type": "object",
@@ -156,13 +202,13 @@ const fn read(name: &'static str, description: &'static str, schema: fn() -> Val
 pub const UPLOAD_TOOLS: &[ToolSpec] = &[
     read(
         PREVIEW,
-        "Prepare an upload of local files (absolute paths on the machine running the viewer, never URLs): 1 to 32 PNG, JPEG, TGA, BMP, WAV, ANIM or BVH files, or one folder (its tree becomes a new inventory folder). Each file is read once, hashed (SHA-256), checked as the viewer's uploader checks it and priced at this account's upload fees; anything unsupported, linked or too large refuses the whole preview. Uploads and charges nothing. Answers a plan_id valid 120 seconds, the rows, the folders to create and the total in L$; then inventory_upload_execute. A .dae goes to inventory_upload_mesh_review.",
+        "Prepare an upload of local files (absolute paths on the machine running the viewer, never URLs): 1 to 32 PNG, JPEG, TGA, BMP, WAV, ANIM or BVH files, or one folder (its tree becomes a new inventory folder). Each file is read once, hashed (SHA-256), checked as the viewer's uploader checks it and priced at this account's upload fees; anything unsupported, linked or too large refuses the whole preview. Uploads and charges nothing. Answers a plan_id valid 120 seconds, the rows, the folders to create and the total in L$; then inventory_upload_execute. For meshes use inventory_upload_mesh_preview.",
         preview_schema,
         PREVIEW_WAIT,
     ),
     ToolSpec {
         name: EXECUTE,
-        description: "Upload a previewed plan once: its folders, then its files one by one, each at its quoted price, into your inventory. Anything above L$0 always asks the user in the viewer with the price; nothing is spent without that click. A higher price, a failure or an unclear answer stops the files not sent yet; never execute again or preview the same files again after an unclear answer: read inventory_upload_status. Needs a client_request_id. Answers at once with an operation_id. Never wears, plays or rezzes what it uploads.",
+        description: "Upload a previewed plan once: its folders, then its files one by one, each at its quoted price, into your inventory. Paid uploads require a viewer confirmation unless Upload is Allow and the confirmed remaining budget covers the full quote. A higher price, a failure or an unclear answer stops the files not sent yet; never execute again or preview the same files again after an unclear answer: read inventory_upload_status. Needs a client_request_id. Answers at once with an operation_id. Never wears, plays or rezzes what it uploads.",
         class: Some(Class::Upload),
         also: Some(Class::Read),
         schema: plan_schema,
@@ -185,6 +231,15 @@ pub const UPLOAD_TOOLS: &[ToolSpec] = &[
         wait: Duration::ZERO,
     },
     ToolSpec {
+        name: MESH_PREVIEW,
+        description: "Configure a local DAE, glTF or GLB mesh and request a fee from the grid. Sends geometry and texture dimensions for pricing. Returns a one-use plan_id, effective settings and the actual L$ quote. Change settings by previewing again. Call inventory_upload_execute even for L$0, then inventory_upload_status. No viewer menus needed. Omit permissions to inherit mesh defaults. Explicit permissions also require NextOwner.",
+        class: Some(Class::Upload),
+        also: Some(Class::Read),
+        schema: mesh_preview_schema,
+        group: crate::binding::UPLOADS,
+        wait: EXECUTE_WAIT,
+    },
+    ToolSpec {
         name: MESH_REVIEW,
         description: "Open one local Collada (.dae) file in the viewer's mesh uploader for the user to review (levels of detail, physics, rigging) and upload by hand. Uploads nothing and spends nothing: the uploader shows the server's fee and its own Upload button. Refused while the uploader is busy or already holds a mesh. Files the Collada file references beside it may be read too.",
         class: Some(Class::Upload),
@@ -195,7 +250,7 @@ pub const UPLOAD_TOOLS: &[ToolSpec] = &[
     },
     ToolSpec {
         name: SNAPSHOT,
-        description: "Take a picture of what the camera sees (as camera_snapshot, never the interface) and prepare it as a new texture of your inventory: answers a plan_id valid 120 seconds with the texture's size and price. Uploads and charges nothing: inventory_upload_execute does, asking the user with the price. With thumbnail_id, that entry's picture becomes the new texture afterwards. Frame it first with camera_preset or camera_shot.",
+        description: "Take a picture of what the camera sees (as camera_snapshot, never the interface) and prepare it as a new texture of your inventory: answers a plan_id valid 120 seconds with the texture's size and price. Uploads and charges nothing: inventory_upload_execute does, using the upload permission and budget. With thumbnail_id, that entry's picture becomes the new texture afterwards. Frame it first with camera_preset or camera_shot.",
         class: Some(Class::Camera),
         also: Some(Class::Read),
         schema: snapshot_schema,
@@ -228,7 +283,7 @@ mod tests {
             // nothing asks on Allow by itself: a price does, from the plan
             assert!(!super::super::always_asks(t.name, &json!({})), "{}", t.name);
         }
-        assert_eq!(UPLOAD_TOOLS.len(), 6);
+        assert_eq!(UPLOAD_TOOLS.len(), 7);
         let execute = super::super::tool(EXECUTE).expect("execute");
         assert_eq!(execute.classes().collect::<Vec<_>>(), vec![Class::Upload, Class::Read]);
         assert!(execute.changes());

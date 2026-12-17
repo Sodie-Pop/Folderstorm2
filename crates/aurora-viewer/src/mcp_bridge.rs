@@ -117,6 +117,7 @@ struct Runtime {
     /// "Use these settings for this session only": the settings in force
     /// instead of the saved ones until the viewer quits.
     session: Option<LocalAssistant>,
+    budget: Option<uploads::budget::Budget>,
     /// `--mcp-api` (and the demo's `AURORA_DEMO_MCP`) applied once.
     started: bool,
     /// `AURORA_DEMO_MCP=ask|camera`: the demo's own requests were made.
@@ -409,6 +410,11 @@ impl View<'_> {
     }
 }
 
+/// Also available while MCP access is off, so the user can revoke a budget.
+pub fn upload_budget() -> Option<uploads::budget::Budget> {
+    with(|rt| rt.budget.clone())
+}
+
 /// Once per frame: start or stop the bridge as the settings say, give it
 /// the permissions in force, take a few waiting calls and move the waiting
 /// ones on. Returns the changes to run now, by the app.
@@ -432,6 +438,12 @@ pub fn frame(saved: &LocalAssistant, view: &View) -> Vec<Pending> {
         // and Read is Allow (mcp-task-scripts.md)
         script_feed::set_capturing(wanted.enabled && wanted.permissions.check(folderstorm_mcp_bridge::Class::Read).is_ok());
         let generation = rt.logins.observe(view.world.login.as_ref());
+        if rt.budget.is_none() || rt.desk.login() != generation || !view.logged_in() {
+            rt.budget = view
+                .logged_in()
+                .then(|| uploads::budget::Budget::for_account(view.world.agent_id, &view.world.social_grid, view.demo))
+                .flatten();
+        }
         if !wanted.enabled {
             rt.failure = None;
             // the calls waiting, queued or not, are refused, then the
@@ -480,6 +492,7 @@ pub fn frame(saved: &LocalAssistant, view: &View) -> Vec<Pending> {
         let session = running.bridge.viewer_session();
         rt.desk.set_login(generation, session.clone());
         rt.desk.set_permissions(wanted.permissions);
+        rt.desk.uploads().budget = rt.budget.clone();
         rt.desk.uploads().set_account(view.uploads.clone()); // Folderstorm: mcp-uploads.md
         let now = Instant::now();
         rt.studio.observe(view.camera, now);
@@ -1075,6 +1088,17 @@ pub fn image_finished(request: Uuid, error: Option<&str>) {
     if let Some(error) = error {
         with(|rt| rt.desk.image_failed(request, error));
     }
+}
+
+pub fn mesh_start(call: Pending, input: uploads::mesh::Input, prefs: crate::imports::Preferences) {
+    with(|rt| rt.desk.uploads().start_mesh(call, input, prefs));
+}
+
+pub fn mesh_quoted(
+    request: Uuid,
+    result: &Result<aurora_net::inventory::mesh_upload::Quote, aurora_net::inventory::upload::Error>,
+) -> bool {
+    with(|rt| rt.desk.uploads().mesh_quoted(request, result))
 }
 
 /// Folderstorm: an upload's execute runs now (mcp-uploads.md).

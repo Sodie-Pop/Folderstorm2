@@ -32,7 +32,7 @@ Contents tab's drop: `plan`, `accepts`, `item_drop`), `build/mod.rs`
 | `object_contents_remove` | Objects, **always asks** | `object_id`, `snapshot_id`, `item_id`, `client_request_id` | Deletes a task item for good (no Trash). Only an item the agent may copy and modify. |
 | `object_operation_status` | Read | `operation_id` or `client_request_id` | The receipt of an object operation of this login, with its object facts (task item found, candidates, association, arrival, removal). |
 | `object_take_copy` | Take | `object_id` (a root), `snapshot_id` (of the root), `folder_id` (optional), `client_request_id` | Takes a copy of the linkset into an ordinary folder (default: Objects, as Take Copy does). Needs Copy on the object. |
-| `object_take` | Take, **always asks** | the same | Takes the linkset into an ordinary folder (default: where it was rezzed from, else Objects, as Take does); it leaves the world. |
+| `object_take` | Take | the same | Takes the linkset into an ordinary folder (default: where it was rezzed from, else Objects, as Take does); it leaves the world. |
 | `object_rez_identify` | Objects | `operation_id` (a rez receipt), `object_id`, `client_request_id` | Records which new owned root a rez receipt made: **a chosen association, not proof**. No tool of this build makes rez receipts yet (the building group will): until then every call answers `not_found`; the checks are built and tested. |
 
 `client_request_id` is **required** for every change (decision 3 of
@@ -50,11 +50,11 @@ world, not on the inventory, as Folderstorm (C++) kept
 | `objects` | "My objects' contents" | Never | Ask | put, rename, remove, reconcile, rez identify |
 | `take` | "Take my objects" | Never | Ask | take copy, take |
 
-- **Remove and take always ask**, even on Allow (`protocol::always_asks`,
-  as a picture with the interface). Never still refuses them. Folderstorm
-  (C++) gave remove a class of its own; here a separate class whose only
-  useful levels would be Ask and Never adds a row without adding control,
-  since the dialog shows every removal anyway.
+- **Remove always asks** because it deletes an item permanently. Both
+  `object_take` and `object_take_copy` follow Take. Allow skips the viewer
+  prompt, Ask prompts and Never blocks the operation. Taking the original
+  still advertises a destructive action to MCP clients.
+
 - Settings saved before these classes follow "Ask before changes" when
   every other change asks (the camera included), else Never: the rule the
   camera used.
@@ -201,8 +201,7 @@ modify, copy / no copy, attachments, a deeded object with
 `OBJECT_YOU_OWNER`); source items (own, someone else's, Library, no copy,
 link, worn, wrong type); task items (rename without Modify, remove
 without Copy or Modify); stale snapshots (expired, serial changed, own
-change); scripts put stopped; remove and take always ask, even on
-Allow; Never refuses; RLVa (`@edit`, `@editobj`, `@rez`, `@interact`,
+change); scripts put stopped; remove always asks, take follows its level; Never refuses; RLVa (`@edit`, `@editobj`, `@rez`, `@interact`,
 `@showinv`, `@fartouch`); receipts and duplicates (same id answers the
 first receipt; required id); outcomes (verified put, candidates,
 reconcile and its refusals, rename, remove, take and take copy with
@@ -218,14 +217,14 @@ Branch `claude/mcp-objects`, on `claude/mcp-receipts` (PR #47, not merged).
 
 | Where | What |
 |---|---|
-| `folderstorm-mcp-bridge/src/protocol/objects.rs` (new) | the nine tools, `always_asks` (remove, take), `needs_client_request_id`, `destructive`; schema bounds |
+| `folderstorm-mcp-bridge/src/protocol/objects.rs` (new) | the nine tools, `always_asks` (remove), `needs_client_request_id`, `destructive`; schema bounds |
 | `policy.rs` | `Class::Objects`, `Class::Take`, their levels, presets and migration from older settings |
 | `binding.rs` | `objects: 1` |
 | `protocol.rs` | `pub mod objects`, `all()`, `always_asks`, the required `client_request_id` in `input_schema` |
 | `receipts.rs` | an answer marked `unconfirmed: true` after a send ends `unconfirmed` (server `no_answer`), so a late listing can still settle it |
 | sidecar `jsonrpc.rs` | the instructions' objects paragraph; `destructiveHint` for remove and take |
 | viewer `mcp_bridge/objects.rs` (new) | `Scene` (the world in `Ctx`), `target` (ownership rules and RLVa), snapshots, listings (properties, then contents), `plan` for each change, `sending`, the listings' comparison, the take watch, late settles, facts, `object_operation_status`, `track_rez`, the demo |
-| `mcp_bridge/desk.rs` | hook lines: the required id, remove and take always ask, the two reads, the object plan, `clear` / `refuse_all` / `close`, `tick` |
+| `mcp_bridge/desk.rs` | hook lines: the required id, remove always asks, the two reads, the object plan, `clear` / `refuse_all` / `close`, `tick` |
 | `mcp_bridge.rs`, `changes.rs`, `tools.rs` | `Work::Object`, `Ctx::objects`, `replan`'s object branch, `observe` of properties and listings, `object_wants`, `object_sending`, `object_associate`, `AURORA_DEMO_MCP=objects` |
 | `app/local_assistant.rs` | sends the wants (RequestObjectProperties; the demo's own selection answers instead) and the planned command, RLVa checked just before |
 | Preferences page, catalogues | two rows; eight Ask sentences and four labels, en/fr/ja |

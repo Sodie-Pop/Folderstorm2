@@ -42,7 +42,7 @@ pub struct Scan {
     pub bytes: u64,
     pub sha256: String,
     pub kind: Kind,
-    pub source: Source,
+    pub source: Option<Source>,
     /// A texture's size once uploaded.
     pub size: (u32, u32),
     /// A sound's length, in seconds.
@@ -193,7 +193,7 @@ fn walk(root: &Path) -> Result<(String, Vec<(PathBuf, Vec<String>)>), String> {
 
 /// A file read once, within 64 MiB: its bytes, refused if it changed
 /// while it was read.
-fn read(path: &Path) -> Result<Vec<u8>, String> {
+pub(super) fn read(path: &Path) -> Result<Vec<u8>, String> {
     let before = std::fs::symlink_metadata(path).map_err(|_| "cannot be read".to_owned())?;
     if !before.is_file() || linked(&before) {
         return Err("not a regular file".into());
@@ -277,15 +277,19 @@ fn decode(path_kind: &str, extension: &str, data: &[u8], rules: &Rules) -> Resul
     }
 }
 
-fn hash(data: &[u8]) -> String {
+pub(super) fn hash(data: &[u8]) -> String {
     Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Why `path`'s type is refused, naming the file.
 fn unsupported(path: &Path) -> String {
     let file = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dae")) {
-        format!("{file}: a Collada file goes to inventory_upload_mesh_review")
+    if path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| ["dae", "gltf", "glb"].iter().any(|e| ext.eq_ignore_ascii_case(e)))
+    {
+        format!("{file}: use inventory_upload_mesh_preview to configure and quote a mesh")
     } else {
         format!("{file}: unsupported type (PNG, JPEG, TGA, BMP, WAV, ANIM or BVH)")
     }
@@ -307,7 +311,7 @@ fn scan_file(path: &Path, folder: Vec<String>, rules: &Rules) -> Result<Scan, St
         bytes: data.len() as u64,
         sha256: hash(&data),
         kind,
-        source,
+        source: Some(source),
         size,
         seconds,
     })
@@ -331,7 +335,7 @@ pub fn run(input: Input, rules: &Rules) -> Result<Scanned, String> {
                     bytes: png.len() as u64,
                     sha256: hash(&png),
                     kind: Kind::Snapshot,
-                    source: Source::Texture(Arc::new(image)),
+                    source: Some(Source::Texture(Arc::new(image))),
                     size,
                     seconds: None,
                 }],

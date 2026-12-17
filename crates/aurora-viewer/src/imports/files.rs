@@ -139,7 +139,7 @@ pub(super) fn load_error(error: AssetError) -> String {
     }
 }
 
-fn decode_uri(uri: &str) -> Result<String, AssetError> {
+pub(crate) fn decode_uri(uri: &str) -> Result<String, AssetError> {
     // glTF URI percent escapes are bytes, then UTF-8; '+' remains a literal.
     let mut decoded = Vec::new();
     let mut bytes = uri.bytes();
@@ -235,6 +235,24 @@ pub(super) fn mesh_scene(
         .ok_or_else(|| AssetError::invalid("mesh directory"))?
         .canonicalize()
         .map_err(|_| AssetError::invalid("mesh directory"))?;
+    mesh_scene_with(path, data, assume_meters, document, model_limit, |uri, collada| {
+        if collada {
+            read(&collada_image_path(&root, uri)?)
+        } else {
+            relative(&root, uri)
+        }
+    })
+}
+
+// Folderstorm: MCP supplies its bounded local reader for every dependency.
+pub(crate) fn mesh_scene_with(
+    path: &Path,
+    data: &[u8],
+    assume_meters: bool,
+    document: Option<Document>,
+    model_limit: u32,
+    resource: impl Fn(&str, bool) -> Result<Vec<u8>, AssetError>,
+) -> Result<(aurora_assets::import_mesh::Scene, HashMap<usize, LocalImage>), AssetError> {
     let skeleton = aurora_assets::Skeleton::parse(crate::scene::avatar::AvatarLibrary::skeleton_xml())?;
     let mut images = HashMap::new();
     let scene = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dae")) {
@@ -249,10 +267,7 @@ pub(super) fn mesh_scene(
             if !used_images.contains(index) {
                 continue;
             }
-            match collada_image_path(&root, uri)
-                .and_then(|path| read(&path))
-                .and_then(|bytes| import_texture::decode_map(&bytes))
-            {
+            match resource(uri, true).and_then(|bytes| import_texture::decode_map(&bytes)) {
                 Ok(pixels) => {
                     images.insert(*index, local_image(pixels, uri.clone()));
                 }
@@ -263,7 +278,7 @@ pub(super) fn mesh_scene(
     } else {
         let doc = match document {
             Some(doc) => doc,
-            None => Document::parse_mesh(data, |uri| relative(&root, uri))?,
+            None => Document::parse_mesh(data, |uri| resource(uri, false))?,
         };
         let mut scene = aurora_assets::import_mesh::gltf::parse_with_options(&doc, &skeleton, model_limit)?;
         for key in ["buffers", "images"] {
@@ -280,7 +295,7 @@ pub(super) fn mesh_scene(
             let material = &scene.materials[index];
             for index in material.images.iter().flatten() {
                 if !images.contains_key(index) {
-                    let result = doc.image(*index, |uri| relative(&root, uri)).and_then(|image| match image {
+                    let result = doc.image(*index, |uri| resource(uri, false)).and_then(|image| match image {
                         Image::Bytes(bytes) => import_texture::decode_map(&bytes),
                         Image::Existing(_) => Err(AssetError::invalid("existing mesh texture")),
                     });

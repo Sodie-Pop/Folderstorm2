@@ -680,9 +680,8 @@ impl Desk {
                 if matches!(&planned.work, Work::Gesture(w) if w.says()) {
                     call.ask = true;
                 }
-                // Folderstorm: an upload that costs L$ always asks, with
-                // its price (mcp-uploads.md)
-                if Uploads::always_asks(&call) {
+                // An automatic upload must fit the confirmed allowance.
+                if self.uploads.needs_approval(&call) {
                     call.ask = true;
                 }
                 call.receipt(|r| {

@@ -18,6 +18,7 @@ pub const MATERIAL: &str = "build_object_material";
 pub const REZ_PRIMITIVE: &str = "build_rez_primitive";
 pub const REZ_INVENTORY: &str = "build_rez_inventory";
 pub const PERMISSIONS_GET: &str = "inventory_permissions_get";
+pub const OBJECT_NEXT_OWNER: &str = "build_object_next_owner_set";
 pub const NEXT_OWNER_SET: &str = "inventory_next_owner_set";
 
 /// How long an object revision stays valid (the C++ 120 s).
@@ -121,7 +122,8 @@ fn scale() -> Value {
 fn object_get_schema() -> Value {
     json!({
         "type": "object",
-        "properties": {"object_id": id(OBJECT_ID)},
+        "properties": {"object_id": id(OBJECT_ID), "permissions": {"type":"boolean", "default":false,
+            "description":"Request current permission masks and a revision for build_object_next_owner_set."}},
         "required": ["object_id"],
         "additionalProperties": false
     })
@@ -230,6 +232,18 @@ fn next_owner_set_schema() -> Value {
     })
 }
 
+fn object_next_owner_schema() -> Value {
+    json!({
+        "type":"object",
+        "properties": {
+            "object_id":id(OBJECT_ID), "revision":id("From build_object_get with permissions=true, valid for 120 seconds."),
+            "copy":{"type":"boolean"}, "modify":{"type":"boolean"}, "transfer":{"type":"boolean"}
+        },
+        "required":["object_id","revision","copy","modify","transfer"],
+        "additionalProperties":false
+    })
+}
+
 /// The building tools.
 pub const BUILDING_TOOLS: &[ToolSpec] = &[
     read(
@@ -275,8 +289,14 @@ pub const BUILDING_TOOLS: &[ToolSpec] = &[
         Duration::ZERO,
     ),
     change(
+        OBJECT_NEXT_OWNER,
+        "Set next-owner copy, modify and transfer on one rezzed root you own and may modify. Read build_object_get with permissions=true first. Requires NextOwner, a fresh revision and a client_request_id. Keep Copy or Transfer. If unconfirmed, read again before doing anything else.",
+        Class::NextOwner,
+        object_next_owner_schema,
+    ),
+    change(
         NEXT_OWNER_SET,
-        "Set what the next owner of one item of your inventory may do (copy, modify, transfer), at the revision inventory_permissions_get gave, with the viewer's Properties rules: only rights you have yourself, no-copy needs transfer, everything else of the item unchanged. Objects are refused for now (change them in the viewer's Properties). Needs the user's \"Set what next owners may do\" permission and a client_request_id.",
+        "Set what the next owner of one item of your inventory may do (copy, modify, transfer), at the revision inventory_permissions_get gave, with the viewer's Properties rules: only rights you have yourself, no-copy needs transfer, everything else of the item unchanged. Inventory objects carry these rights when rezzed. Needs the user's \"Set what next owners may do\" permission and a client_request_id.",
         Class::NextOwner,
         next_owner_set_schema,
     ),
@@ -300,7 +320,7 @@ mod tests {
                     assert_eq!(t.class, Some(Class::Read), "{}", t.name);
                     assert!(!t.changes() && !needs_client_request_id(t.name) && !is_change(t.name));
                 }
-                NEXT_OWNER_SET => {
+                NEXT_OWNER_SET | OBJECT_NEXT_OWNER => {
                     assert_eq!(t.class, Some(Class::NextOwner));
                     assert_eq!(t.also, Some(Class::Read));
                 }
@@ -322,7 +342,7 @@ mod tests {
                 assert!(t.wait >= CHANGE_WAIT);
             }
         }
-        assert_eq!(BUILDING_TOOLS.len(), 8);
+        assert_eq!(BUILDING_TOOLS.len(), 9);
         assert_eq!(surface_schema()["properties"]["face"]["maximum"], FACES_MAX - 1);
         assert_eq!(rez_primitive_schema()["properties"]["shape"]["enum"], json!(SHAPES));
         assert_eq!(transform_schema()["properties"]["rotation"]["minItems"], 4);
@@ -333,6 +353,7 @@ mod tests {
     #[test]
     fn no_building_tool_always_asks() {
         for tool in [
+            OBJECT_NEXT_OWNER,
             NEXT_OWNER_SET,
             OBJECT_GET,
             TRANSFORM,

@@ -598,6 +598,7 @@ impl App {
             Work::Pose(work) => mcp_bridge::pose_run(call, *work, planned.reply, &self.world),
             // Folderstorm: mcp-uploads.md
             Work::Upload => mcp_bridge::upload_start(call),
+            Work::MeshPreview(input) => mcp_bridge::mesh_start(call, *input, self.settings.imports.clone()),
             Work::MeshReview(path) => self.local_assistant_mesh_review(call, path, planned.reply),
             Work::Image { target, texture } => {
                 if self.inventory_ui.pending.is_some() {
@@ -985,6 +986,26 @@ impl App {
         use aurora_net::inventory::upload::{self, Kind};
         use mcp_bridge::uploads::Act;
         match act {
+            Act::QuoteMesh { request, upload } => {
+                let cmd = NetCommand::QuoteMesh { request, upload };
+                if self.world.rlva_allows_command(&cmd, Uuid::nil()) {
+                    self.send(cmd);
+                } else {
+                    mcp_bridge::mesh_quoted(request, &Err(upload::Error::Rejected));
+                }
+            }
+            Act::DiscardMesh(token) => self.send(NetCommand::DiscardMeshQuote(token)),
+            Act::UploadMesh { request, token, demo } => {
+                let cmd = NetCommand::UploadMesh { request, token };
+                if !self.world.rlva_allows_command(&cmd, Uuid::nil()) {
+                    self.send(NetCommand::DiscardMeshQuote(token));
+                    let _ = mcp_bridge::uploaded(request, Err(upload::Error::Rejected));
+                } else if self.demo {
+                    self.demo_asset_upload(request, demo);
+                } else {
+                    self.send(cmd);
+                }
+            }
             Act::Folder { request, change } => {
                 let command = NetCommand::EditInventory { request, change };
                 if !self.world.rlva_allows_command(&command, Uuid::nil()) {
