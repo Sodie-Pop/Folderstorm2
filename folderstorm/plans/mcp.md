@@ -92,6 +92,47 @@ returned at all. Search and listing results carry no asset ids. Stricter
 than the Legacy Viewer: no demo-mode exception, and RLVa's `@showinv` makes
 every inventory read fail (the Legacy Viewer only hides the windows).
 
+## Other residents
+
+Whatever a tool answers goes into the assistant's conversation, and the
+usual clients (Claude Code, Cursor, Codex) send that to their AI provider's
+servers. So the bridge never names or identifies **another resident**:
+Linden Lab's Community Standards ("Disclosure": no sharing of other users'
+personal information, and no remote monitoring, posting or sharing of
+conversations, without their consent) and Terms of Service (6.2 (i): no code
+that harvests or collects data about other users without their consent).
+Folderstorm2's compliance review of 2026-12-11 asked for it.
+
+- **Avatars nearby** (`world_nearby_avatars`): a label numbered for one
+  answer only, nearest first (`Avatar 1`, `Avatar 2`…), distance, same
+  region, loaded, sitting. No name, id, friend mark or position. The
+  numbers start again at each answer, so a label follows no one over time.
+- **Owners** (`world_parcel`, `world_nearby_objects`, `world_audio_sources`):
+  `you`, `your_group` (a group the user belongs to), `group` or
+  `someone_else`; null when unknown. Never a name or an id.
+- **Creators** (`inventory_item`, `inventory_get_many`, `inventory_search`):
+  `created_by_you` (true or false), and the search filter of the same name.
+  No creator id is given or taken (`creator_id` is refused as unknown).
+- **Calling cards**: named after a friend, and that friend is their creator.
+  Every calling card, and every link to one, reads as `Calling card`, with
+  no description and no asset id; a search matches that name only, so a
+  friend's name finds nothing (`tools::shown_name`). In a batch plan its
+  row reads the same, and a rename leaves it out (a `{name}` pattern would
+  carry the name into the answer); a wear refusal does not quote it.
+- **Pictures**: never the viewer's windows (chat, IMs, name tags, hover
+  text). `camera_snapshot` has no `interface` argument; `interface: true`
+  from an older client is refused (`not_allowed`), `false` is still taken.
+  Pictures of the world and of avatars in public places stay, as the
+  Snapshot and Machinima Policy allows.
+- **No chat.** No tool reads local chat, IMs or group chat, and none will:
+  others' lines are their conversation, whatever names are stripped.
+- The user's own characters are theirs to share: `viewer_list` names each
+  of them (while Read is Allow) so that the user can say which one to use;
+  `viewer_status` only gives an opaque login marker. Object names and
+  descriptions, notecard and script text are content and pass as they are.
+- `AURORA_DEMO_MCP=world` logs the world reads that speak of others, to
+  check that no resident is named.
+
 ## Permission model
 
 Classes, each with a level **Allow / Ask / Never**:
@@ -137,7 +178,7 @@ Phase 1 (read):
 | `viewer_status` | health | product, version, session state (logged out / logged in / demo), inventory usable, folders fetched / total, items known; `viewer_session` and `capabilities` (see "Login binding") |
 | `inventory_search` | read | items and folders whose name contains `query` (case-insensitive), filters `folder_id` / `path` (subtree), `type`, `include_library`, `include_trash`; `limit` ≤ 200, `truncated` flag |
 | `inventory_list_folder` | read | a folder by `folder_id` or `path` (root when neither): its subfolders and items (≤ 500), whether it is fetched |
-| `inventory_item` | read | one item: name, description, type, folder and path, creator, creation date, permissions, worn, link target, `flags` decoded by type (an object: `coalesced`, `slam_perm`, `slam_sale`, `perm_overwrite`; a landmark: `visited`; settings: `settings_type`) and `flags_raw`; `thumbnail` (whether it has a picture; every item and folder entry of the lists says it too, `null` for a folder whose full record has not come yet) and `thumbnail_texture_id` (the inventory texture the picture comes from, when the user holds one `inventory_set_thumbnail` could set; never the picture's asset id; also on a listed folder and `inventory_get_many`'s folders); `asset_id` only per the rule above |
+| `inventory_item` | read | one item: name, description, type, folder and path, `created_by_you` (never the creator's id), creation date, permissions, worn, link target, `flags` decoded by type (an object: `coalesced`, `slam_perm`, `slam_sale`, `perm_overwrite`; a landmark: `visited`; settings: `settings_type`) and `flags_raw`; `thumbnail` (whether it has a picture; every item and folder entry of the lists says it too, `null` for a folder whose full record has not come yet) and `thumbnail_texture_id` (the inventory texture the picture comes from, when the user holds one `inventory_set_thumbnail` could set; never the picture's asset id; also on a listed folder and `inventory_get_many`'s folders); `asset_id` only per the rule above |
 | `outfits_list` | read | outfits under My Outfits, with the current base outfit marked |
 | `worn_items` | read | the Current Outfit's clothing and body parts and the attached objects |
 
@@ -297,7 +338,7 @@ message.
 | `camera_preset` | camera | `preset`: `portrait`, `full_body`, `front`, `back`, `left`, `right` | `camera`, `target` (region metres), `fov_degrees`, once the camera stopped (3 s at most) | not in the world; the avatar not drawn yet; an RLVa camera restriction (`not_allowed`) |
 | `camera_shot` | camera | `position` and `target` (region metres), or `camera_offset` with optional `focus_offset` (metres in the avatar's frame: x forward, y left, z up); optional `fov_degrees` (5–120) | as above | as above; a camera farther from the avatar than the draw distance (64 m at least), as `pstcampos` refuses it |
 | `camera_reset` | camera | none | `done` | not in the world; RLVa |
-| `camera_snapshot` | camera | `source` `window` (default) or `world` (the world viewport); `width` and/or `height` (64–2048), else `max_edge` (64–2048, default 1024); `crop` `{x, y, width, height}` (fractions of the source); `interface`, `huds` (default false); `format` `jpeg` (default) or `png`; `save` (default false) | the picture as MCP image content (base64), with `width`, `height`, `format`, `bytes`, and `saved_to` when saved | not in the world; `interface` with `source: world`; arguments out of range |
+| `camera_snapshot` | camera | `source` `window` (default) or `world` (the world viewport); `width` and/or `height` (64–2048), else `max_edge` (64–2048, default 1024); `crop` `{x, y, width, height}` (fractions of the source); `huds` (default false); `format` `jpeg` (default) or `png`; `save` (default false) | the picture as MCP image content (base64), with `width`, `height`, `format`, `bytes`, and `saved_to` when saved | not in the world; `interface: true` (`not_allowed`, see "Other residents"); arguments out of range |
 | `inventory_snapshot_thumbnail` | edit + camera | `id` (outfit, folder or item) or `path` (folder) | `id`, `done` once the server confirmed it | `actions::mutable` says no (Library, Current Outfit, Received Items); the Marketplace Listings folder; another snapshot or inventory change under way (`busy`) |
 
 - **Sizes.** Both `width` and `height`: that size, the source (after
@@ -311,12 +352,12 @@ message.
   base64, under the bridge's 8 MiB answer): a JPEG steps its quality down
   (90, 80, 70, 60), then both formats shrink by a quarter until they fit.
   The answer gives the size actually sent.
-- **What the picture shows.** What the viewer would put in a photo: no
-  interface and no HUDs unless asked for (Aurora's photo options
-  "interface" and "HUDs"), never the photo window's looks. RLVa's vision
-  restrictions are drawn in it as in any photo. `interface: true` shows the
-  viewer's windows, chat included: such a call **always asks**, even with
-  Camera on Allow (`protocol::always_asks`); Never still refuses it.
+- **What the picture shows.** The world as the viewer would put it in a
+  photo, with the HUDs only if asked for, never the photo window's looks.
+  RLVa's vision restrictions are drawn in it as in any photo. **Never the
+  viewer's windows**: chat, IMs and name tags show other residents (see
+  "Other residents"). Until 2026-12-11 `interface: true` drew them and
+  always asked first; it is refused now.
 - **Saved copies** (`save: true`) go to the Photo window's folder,
   `assistant-<date>-<time>.jpg|png`; `saved_to` gives the path.
 - **Compound class.** `inventory_snapshot_thumbnail` needs Edit and Camera
@@ -376,7 +417,7 @@ window's own command and rules; no new network message.
 | `inventory_changes` | read | `since` (optional) | `generation`, `changes` (`id`, `kind`, `change` added / changed / removed, `name`, `folder_id`), `more`, `reset` | `since` ahead of the viewer |
 | `inventory_landmark` | read | `item_id` (a link is followed) | `region_name` (when the map knows it), `region_id`, `region_position`, `global_position` (10 s at most) | not a landmark; RLVa `@showloc` (`not_allowed`); the asset unreadable (`failed`) or late (`timeout`) |
 | `appearance_outfit_items` | read | `outfit_id` or `path` | the outfit folder's entries, links followed: `type`, `wearable`, `worn`, `target_id`, `attachment_point`, `broken` | — |
-| `inventory_search` (more filters) | read | phase 1's, plus `description`, `creator_id`, `worn`, `copyable`, `modifiable`, `favorite`, `created_after`, `created_before` (Unix seconds), `filter_links` (`include` / `exclude` / `only`), `linked_id` | as before; entries now carry `favorite` | a filter of the wrong type |
+| `inventory_search` (more filters) | read | phase 1's, plus `description`, `created_by_you`, `worn`, `copyable`, `modifiable`, `favorite`, `created_after`, `created_before` (Unix seconds), `filter_links` (`include` / `exclude` / `only`), `linked_id` | as before; entries now carry `favorite` | a filter of the wrong type |
 | `inventory_create_item` | edit | `type`: `notecard`, `script`, `gesture`, `material`, `sky`, `water`, `day_cycle`, `landmark`; `name` (optional); `folder_id` or `path` (default: the folder of its type, else My Inventory) | `item_id` once the item arrived, `name`, `folder_id` | where the New menu is not offered (`actions::destination`: Library, Current Outfit, Received Items, Trash, My Outfits; Lost And Found); the Marketplace; a landmark outside a region or under RLVa `@showloc` |
 | `inventory_set_favorite` | edit | `ids` (1–50), `favorite` | `ids`, `favorite` | as the menu's Favorites entries (`favorites_ready`): the Trash, the Library, My Inventory itself; the Marketplace |
 | `inventory_batch_rename` | edit | `items`: 1–50 `{id, name}` | `renamed`, `unchanged` | any entry `actions::renameable` refuses: nothing is renamed |
@@ -444,7 +485,8 @@ window's own command and rules; no new network message.
   copy policies and the `nocopy` class (Folderstorm2 keeps refusing to copy
   no-copy items), new clothing and body parts (an asset upload),
   `inventory_snapshot_upload` as a texture (L$) and from the camera (phase
-  3, part 1), the `creator_name` search filter (needs the name cache), and
+  3, part 1), the `creator_name` search filter (left out for good: the
+  assistant never names other residents, see "Other residents"), and
   `inventory_next_owner_set` (the building group, last in the order).
 
 ## Crates and files
@@ -533,8 +575,8 @@ workspace uses them; `tempfile` for tests (already in the lock).
 
 - phase 3: arguments of each camera tool, presets → camera and target,
   the size and crop math, the byte cap, the Camera class and its migration
-  from saved settings, the compound class of the thumbnail and the
-  interface's forced Ask in the bridge, RLVa refusals, the waits for the
+  from saved settings, the compound class of the thumbnail, the refusal
+  of `interface: true`, RLVa refusals, the waits for the
   camera and the photo, `tools/list` and the image content in the sidecar.
 
 Not testable here: the look of the page and of the dialog (no display in
@@ -561,10 +603,10 @@ follow once the camera PR's `Class::Camera` has merged (both edit
 | Tool | Arguments | Returns | RLVa |
 |---|---|---|---|
 | `world_location` | none | region (name, maturity, size), parcel name, position in the region, global position, facing (heading, compass point), flying, sitting | `@showloc`: region and parcel replaced by the navigation bar's hidden labels, no coordinates (`location_hidden_by_rlv`) |
-| `world_parcel` | none | About Land's summary: local id, name, description, owner (resident or group), area, prims used / max, for sale and price, flags (fly, build, group build, scripts, group scripts, damage, push restricted, landmarks, terraform, voice, local sounds, see avatars, avatar sounds) | `@showloc`: `not_allowed`, unless the user owns the parcel or manages it through a group (`World::rlva_can_view_parcel`'s rule), and then its name still goes through the RLVa text filter (hidden); `@shownames`: an anonymous owner, no id |
-| `world_nearby_avatars` | `radius` (1–256 m, 64), `limit` (1–100, 25) | the avatars `radar::sightings` gives (loaded ones, then coarse locations), nearest first: name, id, distance (none when the altitude is unknown), same region, loaded, sitting, friend, offset east / north / up | `@shownearby`: `not_allowed` (People › Nearby is empty); `@shownames`, and `@shownametags` for a hidden tag (stricter than the People list): the anonymous name, no id, no friend flag; `@showminimap`: no offsets (`positions_hidden_by_rlv`) |
-| `world_nearby_objects` | `radius`, `limit` | loaded root objects (no avatars, attachments or HUDs; the parcel isolation applies), nearest first: id, distance, offset, prim count, tree; name, description and owner only when the viewer already holds them (Area Search, a hover tip, the selection), else `name_known: false` | names and descriptions through the viewer's RLVa text filter; `@shownames`: an anonymous owner, no id |
-| `world_audio_sources` | `radius`, `limit` | the Sound Explorer's history, newest first: kind (`avatar`, `collision`, `llTriggerSound`, `llLoopSound`, `llPlaySound`), owner name, playing, started / stopped seconds ago, distance | `@shownames`: an anonymous owner (`sound_owner_name`) |
+| `world_parcel` | none | About Land's summary: local id, name, description, owner (`you`, `your_group`, `group` or `someone_else`, never who), area, prims used / max, for sale and price, flags (fly, build, group build, scripts, group scripts, damage, push restricted, landmarks, terraform, voice, local sounds, see avatars, avatar sounds) | `@showloc`: `not_allowed`, unless the user owns the parcel or manages it through a group (`World::rlva_can_view_parcel`'s rule), and then its name still goes through the RLVa text filter (hidden) |
+| `world_nearby_avatars` | `radius` (1–256 m, 64), `limit` (1–100, 25) | the avatars `radar::sightings` gives (loaded ones, then coarse locations), nearest first: a label numbered for this answer (`Avatar 1` is the nearest), distance (none when the altitude is unknown), same region, loaded, sitting; no name, id, friend mark or position (see "Other residents") | `@shownearby`: `not_allowed` (People › Nearby is empty); the name restrictions change nothing, as no one is named |
+| `world_nearby_objects` | `radius`, `limit` | loaded root objects (no avatars, attachments or HUDs; the parcel isolation applies), nearest first: id, distance, offset, prim count, tree; name, description and owner (`you`, `your_group`, `group` or `someone_else`) only when the viewer already holds them (Area Search, a hover tip, the selection), else `name_known: false` | names and descriptions through the viewer's RLVa text filter |
+| `world_audio_sources` | `radius`, `limit` | the Sound Explorer's history, newest first: kind (`avatar`, `collision`, `llTriggerSound`, `llLoopSound`, `llPlaySound`), owner (`you` or `someone_else`, never who), playing, started / stopped seconds ago, distance | none needed: no one is named |
 | `world_media_sources` | `radius`, `limit` | the parcel's music and media: configured or not, media type, description, size, looping; loaded objects nearby with media on a face (not worn ones): id, distance, faces | descriptions through the RLVa text filter |
 
 - Every list gives `radius`, `limit`, `count`, `total` (rows in the radius)
@@ -585,9 +627,10 @@ follow once the camera PR's `Class::Camera` has merged (both edit
 - Tests (`mcp_bridge/world_tests.rs`, on the demo plaza): each tool, the
   argument bounds, not ready, the 100-row cap and the order, each
   restriction (`@showloc` for the place and the parcel, the owner's
-  exception, `@shownearby`, `@shownames` with an exception,
-  `@shownametags`, `@showminimap`), no asset id or URL in any answer; the
-  catalogue (`protocol/world.rs`) and the sidecar's `tools/list`.
+  exception, `@shownearby`; the name restrictions changing nothing), no
+  other resident's name or id and no asset id or URL in any answer, the
+  labels numbered nearest first; the catalogue (`protocol/world.rs`) and
+  the sidecar's `tools/list`.
 
 ## Session routing and the host's MCP controller
 
@@ -636,7 +679,7 @@ follows an assistant's move or teleport) and `app/local_assistant.rs`
   follow "Ask before changes" when every other change asks (as the camera
   did). Folderstorm (C++) had two classes (move, teleport) behind its opt-in
   World read; here one class, and **a teleport always asks**, even on Allow
-  (`protocol::always_asks`, as a picture with the interface), so that a
+  (`protocol::always_asks`), so that a
   teleport never happens without the user seeing where it goes. Never
   still refuses it.
 - **Status is Read** (as the world observations); **stop needs no class**,

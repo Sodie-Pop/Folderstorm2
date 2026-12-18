@@ -570,7 +570,7 @@ fn call_tool(shared: &Shared, call: &CallRequest, client: Option<String>) -> Res
         permissions.decide_all(spec.classes())
     };
     let ask = match decided {
-        // a picture with the interface asks even on Allow
+        // a teleport, a removal, a channel line… ask even on Allow
         Decision::Run => spec.class.is_some() && protocol::always_asks(&call.tool, &call.arguments),
         Decision::Ask => true,
         Decision::Refuse => {

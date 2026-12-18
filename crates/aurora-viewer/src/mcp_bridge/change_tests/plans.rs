@@ -112,6 +112,56 @@ fn the_preview_rows_are_the_native_reviews() {
 }
 
 #[test]
+fn a_plan_never_names_the_resident_of_a_calling_card() {
+    // the demo's calling card, named after Orion Example (the wolf's key in
+    // its description)
+    let card = Uuid::from_u128(8114);
+    let inv = demo_inventory();
+    assert_eq!(inv.items[&card].asset_type, 2);
+    let real = inv.items[&card].name.clone();
+    let mut desk = desk_with(allow_all());
+    let clean = |out: &Value| {
+        let text = out.to_string();
+        assert!(
+            !text.contains(&real) && !text.contains(&crate::demo::DEMO_LOUP.to_string()),
+            "{text}"
+        );
+    };
+    let moved = preview(
+        &mut desk,
+        &inv,
+        PREVIEW_MOVE,
+        json!({"ids": id_list(&[card, TEXTURE]), "folder_id": SUBFOLDER.to_string()}),
+    )
+    .expect("previewed");
+    assert_eq!(moved["rows"][0]["before"], "Calling card");
+    assert!(moved["rows"][0].get("skip").is_none(), "a card still moves: {moved}");
+    clean(&moved);
+    // a `{name}` pattern would carry the name into the answer: never renamed
+    let renamed = preview(
+        &mut desk,
+        &inv,
+        PREVIEW_RENAME,
+        json!({"ids": id_list(&[card, TEXTURE]), "pattern": "Old {name}"}),
+    )
+    .expect("previewed");
+    assert_eq!(renamed["rows"][0]["before"], "Calling card");
+    assert!(renamed["rows"][0]["skip"].is_string(), "{renamed}");
+    assert!(renamed["rows"][0].get("after").is_none());
+    assert!(renamed["rows"][1].get("skip").is_none(), "the texture is renamed: {renamed}");
+    clean(&renamed);
+    let named = preview(
+        &mut desk,
+        &inv,
+        PREVIEW_RENAME,
+        json!({"items": [{"id": card.to_string(), "name": "Friend"}]}),
+    )
+    .expect("previewed");
+    assert!(named["rows"][0]["skip"].is_string(), "{named}");
+    clean(&named);
+}
+
+#[test]
 fn a_preview_needs_read_and_refuses_what_a_plan_must_not_take() {
     let inv = demo_inventory();
     let mut desk = desk_with(allow_all());

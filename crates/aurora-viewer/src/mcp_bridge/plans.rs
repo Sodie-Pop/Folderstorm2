@@ -219,6 +219,20 @@ pub fn rows(tool: &str, args: &Value, cx: &Ctx) -> Result<Vec<Row>, ToolError> {
             row.skip = Some("the Marketplace Listings folder is not changed by an assistant".into());
         }
     }
+    // a calling card's name is a resident's (`tools::shown_name`): its
+    // row reads "Calling card", in the answer, the dialog and the receipt,
+    // and an assistant never renames one (a `{name}` pattern would carry the
+    // resident's name into the answer)
+    for row in rows.iter_mut() {
+        if !inv.items.get(&row.id).is_some_and(|item| super::tools::calling_card(inv, item)) {
+            continue;
+        }
+        row.before = super::tools::CALLING_CARD_NAME.to_owned();
+        if tool == PREVIEW_RENAME && row.skip.is_none() {
+            row.after.clear();
+            row.skip = Some("a calling card is not renamed by an assistant: its name is a resident's".into());
+        }
+    }
     Ok(rows)
 }
 

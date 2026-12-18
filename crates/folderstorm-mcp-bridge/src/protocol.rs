@@ -353,13 +353,12 @@ impl ToolSpec {
     }
 }
 
-/// Calls that ask the user even when their classes are on Allow: a picture
-/// with the viewer's interface shows its windows, chat included. Never
-/// still refuses them.
-pub fn always_asks(tool: &str, arguments: &Value) -> bool {
-    (tool == "camera_snapshot" && arguments["interface"].as_bool() == Some(true))
-        // Folderstorm: a teleport never happens without the user seeing where
-        || navigation::always_asks(tool)
+/// Calls that ask the user even when their classes are on Allow. Never
+/// still refuses them. (A picture with the viewer's windows used to be one:
+/// it is refused now, folderstorm/plans/mcp.md, "Other residents".)
+pub fn always_asks(tool: &str, _arguments: &Value) -> bool {
+    // Folderstorm: a teleport never happens without the user seeing where
+    navigation::always_asks(tool)
         // Folderstorm: removing from an object, taking an object (mcp-objects.md)
         || objects::always_asks(tool)
         // Folderstorm: a channel line, a test recipe (mcp-script-testing.md)
@@ -606,8 +605,6 @@ fn snapshot_schema() -> Value {
             "crop": {"type": "object", "description": "The part of the source kept, in fractions of its width and height (0 to 1).",
                 "properties": {"x": fraction, "y": fraction, "width": fraction, "height": fraction},
                 "required": ["x", "y", "width", "height"], "additionalProperties": false},
-            "interface": {"type": "boolean", "default": false,
-                "description": "Include the viewer's windows (chat included) as on screen; window source only. Always asks the user first."},
             "huds": {"type": "boolean", "default": false, "description": "Include the HUDs."},
             "format": {"type": "string", "enum": ["jpeg", "png"], "default": "jpeg"},
             "save": {"type": "boolean", "default": false, "description": "Also save the picture in the viewer's photo folder."}
@@ -681,7 +678,7 @@ pub const TOOLS: &[ToolSpec] = &[
     },
     ToolSpec {
         name: "inventory_item",
-        description: "Details of one inventory item: name, description, type, folder, creator, creation date, permissions, whether it is worn, whether it has a picture (thumbnail, and thumbnail_texture_id: the inventory texture it comes from, when you hold one that can be set as a picture), its flags (an object: coalesced, rez overrides; a landmark: visited; settings: their type; with the raw value as flags_raw). The asset id is given only for an item with full permissions, as in the viewer.",
+        description: "Details of one inventory item: name, description, type, folder, whether you made it (created_by_you; never who made it), creation date, permissions, whether it is worn, whether it has a picture (thumbnail, and thumbnail_texture_id: the inventory texture it comes from, when you hold one that can be set as a picture), its flags (an object: coalesced, rez overrides; a landmark: visited; settings: their type; with the raw value as flags_raw). The asset id is given only for an item with full permissions, as in the viewer.",
         class: Some(Class::Read),
         also: None,
         schema: item_schema,
@@ -852,7 +849,7 @@ pub const TOOLS: &[ToolSpec] = &[
     },
     ToolSpec {
         name: "camera_snapshot",
-        description: "Take a picture of the world as the camera sees it, at a chosen size and crop, and get it as an image (JPEG or PNG, 3 MB at most). No interface or HUDs unless asked; asking for the interface always asks the user. Optionally saved in the viewer's photo folder.",
+        description: "Take a picture of the world as the camera sees it, at a chosen size and crop, and get it as an image (JPEG or PNG, 3 MB at most). Never the viewer's windows (chat, IMs, name tags): the world only, with the HUDs if asked. Optionally saved in the viewer's photo folder.",
         class: Some(Class::Camera),
         also: None,
         schema: snapshot_schema,
@@ -938,11 +935,11 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_with_the_interface_always_asks() {
-        assert!(always_asks("camera_snapshot", &json!({"interface": true})));
-        assert!(!always_asks("camera_snapshot", &json!({"interface": false})));
+    fn a_picture_never_offers_the_viewer_s_windows() {
+        // chat, IMs and name tags show other residents: not even on asking
+        assert!(snapshot_schema()["properties"].get("interface").is_none());
         assert!(!always_asks("camera_snapshot", &json!({})));
-        assert!(!always_asks("camera_preset", &json!({"interface": true})));
+        assert!(!always_asks("camera_snapshot", &json!({"interface": true})));
     }
 
     #[test]

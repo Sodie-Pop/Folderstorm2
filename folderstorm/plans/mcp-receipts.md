@@ -88,8 +88,8 @@ check stays as a fast refusal only.
   frame while it waits (a comparison of levels, cheap); when Allow is
   clicked; and in `local_assistant_run`, just before the send.
 - **Compound classes** (#21's `ToolSpec::also`): any Never refuses; any Ask
-  gives one dialog. A call that always asks (#21's `interface: true`
-  picture) never runs without a dialog, whatever the levels.
+  gives one dialog. A call that always asks (a teleport, for example)
+  never runs without a dialog, whatever the levels.
 - An approval covers that one call. It never changes the saved levels.
 - `Desk::decide` stays idempotent: a second click, or a click after the call
   was refused, does nothing.
