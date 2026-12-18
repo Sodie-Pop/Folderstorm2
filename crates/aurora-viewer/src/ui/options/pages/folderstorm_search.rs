@@ -39,6 +39,15 @@ pub(super) fn in_language(language: &str, key: &'static str) -> String {
     }
 }
 
+/// The fork's actions are nested. Use a dotted path so their links contain
+/// only valid characters, keeping the existing links for Aurora actions.
+pub(super) fn shortcut_link<'c, 'a>(cx: &'c mut Cx<'a>, action: Action) -> &'c mut Cx<'a> {
+    match action {
+        Action::Folderstorm(key) => cx.link_as(format_args!("keybinds.Folderstorm.{key:?}")),
+        _ => cx.link_as(format_args!("keybinds.{action:?}")),
+    }
+}
+
 /// A keyboard action of Preferences › Shortcuts: the Folderstorm ones (the
 /// layouts' switcher and its toggle) are found as the layouts are, those
 /// of the margins' desktop as the desktop is.
@@ -198,6 +207,29 @@ mod tests {
         let mut r = OptionsResult::default();
         run_ui(&ctx, egui::RawInput::default(), |ui| count(ui, &p, &mut s, &d, &mut st, &mut r));
         st.counts
+    }
+
+    #[test]
+    fn preference_links_reach_the_individual_layout_and_shortcut_rows() {
+        let ctx = egui::Context::default();
+        let p = crate::theme::Theme::default().palette();
+        let defaults = Settings::default();
+        let mut settings = Settings::default();
+        for (path, page, label) in [
+            ("folderstorm_workspaces.toggle.0", Page::Workspaces, "fs-layouts-toggle-first"),
+            ("folderstorm_workspaces.toggle.1", Page::Workspaces, "fs-layouts-toggle-second"),
+            ("keybinds.Folderstorm.LayoutToggle", Page::Shortcuts, "fs-keys-layout-toggle"),
+        ] {
+            let mut st = OptionsUi::default();
+            let mut result = OptionsResult::default();
+            st.open_setting(path.to_owned());
+            run_ui(&ctx, egui::RawInput::default(), |ui| {
+                count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
+            });
+            assert_eq!(st.go_to.map(|(found, _, _)| found), Some(page), "{path}");
+            assert_eq!(st.link_row.as_deref(), Some(aurora_i18n::text(label)), "{path}");
+            assert!(!result.changed);
+        }
     }
 
     /// The pages find their Folderstorm rows by the English words, whatever

@@ -106,6 +106,7 @@ pub(in crate::ui::options) fn group(cx: &mut Cx) {
                     changed
                 },
             );
+            cx.link_as("folderstorm_chat_upload.builtin_folder");
             cx.row(
                 tr!("fs-chat-upload-builtin-folder"),
                 tr!("fs-chat-upload-builtin-folder-help"),
@@ -115,6 +116,7 @@ pub(in crate::ui::options) fn group(cx: &mut Cx) {
                     false
                 },
             );
+            cx.link_as("folderstorm_chat_upload.token");
             words(cx, &["fs-search-chat-upload"]).wide().row(
                 tr!("fs-chat-upload-token"),
                 tr!("fs-chat-upload-token-help"),

@@ -42,6 +42,7 @@ pub(super) fn page(cx: &mut Cx) {
                     s.folderstorm_workspaces.toggle[place] = d.folderstorm_workspaces.toggle[place].clone();
                 },
             };
+            cx.link_as(format_args!("folderstorm_workspaces.toggle.{place}"));
             words(cx, &["fs-search-layouts-quick"]).row(label, tr!("fs-layouts-toggle-help"), &track, |ui, s| toggle_picker(ui, s, place));
         }
         // its keys, and the other layouts' keys, on the Shortcuts page
