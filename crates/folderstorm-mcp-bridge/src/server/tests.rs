@@ -418,30 +418,28 @@ fn a_thumbnail_from_a_picture_needs_edit_and_camera() {
 }
 
 #[test]
-fn a_picture_with_the_interface_asks_even_on_allow() {
+fn a_picture_runs_on_allow_and_never_refuses_it() {
+    // (a picture with the viewer's windows used to ask even on Allow: the
+    // viewer refuses it now, folderstorm/plans/mcp.md, "Other residents")
     let (bridge, calls) = start(VIEWER_TIMEOUT, None);
     let client = Client::new(bridge.port(), bridge.token().clone());
     let mut p = Preset::ReadOnly.permissions();
     p.set(Class::Camera, Level::Allow);
     bridge.set_permissions(p);
     let viewer = std::thread::spawn(move || {
-        let mut asks = Vec::new();
-        for _ in 0..2 {
-            let call = calls.recv().expect("a call");
-            asks.push(call.ask);
-            call.answer(Ok(json!({})));
-        }
-        (asks, calls)
+        let call = calls.recv().expect("a call");
+        let ask = call.ask;
+        call.answer(Ok(json!({})));
+        (ask, calls)
     });
     client.call("camera_snapshot", json!({})).expect("taken");
-    client.call("camera_snapshot", json!({"interface": true})).expect("taken");
-    let (asks, calls) = viewer.join().expect("viewer");
-    assert_eq!(asks, vec![false, true]);
+    let (ask, calls) = viewer.join().expect("viewer");
+    assert!(!ask);
     // Never still refuses it, without a dialog
     p.set(Class::Camera, Level::Never);
     bridge.set_permissions(p);
     assert_eq!(
-        code(client.call("camera_snapshot", json!({"interface": true})).expect_err("refused")),
+        code(client.call("camera_snapshot", json!({})).expect_err("refused")),
         ErrorCode::PermissionDenied
     );
     assert!(calls.try_recv().is_err());

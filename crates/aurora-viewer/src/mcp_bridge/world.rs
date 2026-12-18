@@ -7,18 +7,24 @@
 //!
 //! Only what the viewer has loaded and already shows the user: nothing is
 //! requested from the server for a call, nothing is kept between calls (no
-//! history of other avatars), every list is bounded. RLVa applies as in the
-//! viewer's own windows, or stricter:
+//! history of other avatars), every list is bounded.
+//!
+//! Other residents are never identified (folderstorm/plans/mcp.md, "Other
+//! residents"): what a tool answers reaches the assistant's AI service, and
+//! Linden Lab's Community Standards ("Disclosure") and Terms of Service
+//! (6.2) forbid sharing or collecting other users' information without
+//! their consent. So an avatar nearby is a label numbered for one answer
+//! only ("Avatar 1" is the nearest), with no name, id, friend mark or
+//! position, and an owner is "you", "your_group", "group" or
+//! "someone_else", never a name or an id.
+//!
+//! RLVa applies as in the viewer's own windows, or stricter:
 //! - @showloc: region, parcel and coordinates hidden as on the navigation
 //!   bar; About Land refused unless the user owns or manages the parcel
 //!   (`World::rlva_can_view_parcel`);
 //! - @shownearby: the nearby avatars refused, as People › Nearby is empty;
-//! - @shownames: avatar names anonymous (`World::rlva_anonymous`), as
-//!   the People list and the Sound Explorer show them, without their ids;
-//!   object names and descriptions go through the viewer's text filter;
-//! - @shownametags: an avatar whose tag is hidden comes anonymous too
-//!   (stricter than the People list);
-//! - @showminimap: no avatar positions, which only the minimap shows.
+//! - @shownames: object names and descriptions go through the viewer's text
+//!   filter (no resident is named anyway).
 //!
 //! Creators' permissions: no asset id at all (sound assets included), no
 //! object contents, no hover text, no media URL.
@@ -164,38 +170,18 @@ fn shown_text(world: &World, text: &str) -> String {
     }
 }
 
-/// How the viewer names a resident: anonymous when RLVa hides the name
-/// (`anonymous` true, and no id is given), None while the name is unknown.
-fn resident(world: &World, id: Uuid, tag_hidden: bool) -> (Option<String>, bool) {
-    if !world.rlva_can_name(id) || tag_hidden {
-        return (Some(world.rlva_anonymous(id).display_name.clone()), true);
-    }
-    (world.person_name(&id).filter(|n| !n.is_empty()), false)
-}
-
-/// A group's name as the viewer knows it (never asked for here).
-fn group_name(world: &World, id: Uuid) -> Option<String> {
-    world
-        .groups
-        .groups
-        .iter()
-        .find(|g| g.id == id)
-        .map(|g| g.name.clone())
-        .or_else(|| world.land.group_names.get(&id).cloned())
-}
-
-/// An owner: a group, or a resident as [`resident`] names them.
+/// Whose something is, without saying who: "you", "your_group" (a group
+/// the user belongs to), "group" or "someone_else"; null when unknown.
+/// Never a name or an id, the user's own included.
 fn owner(world: &World, owner: Uuid, group: Uuid, group_owned: bool) -> Value {
     if group_owned || (owner.is_nil() && !group.is_nil()) || (!group.is_nil() && owner == group) {
-        return json!({"kind": "group", "id": group, "name": group_name(world, group)});
+        let mine = world.groups.groups.iter().any(|g| g.id == group);
+        return json!(if mine { "your_group" } else { "group" });
     }
     if owner.is_nil() {
         return Value::Null;
     }
-    match resident(world, owner, false) {
-        (name, true) => json!({"kind": "resident", "name": name, "anonymous": true}),
-        (name, false) => json!({"kind": "resident", "id": owner, "name": name}),
-    }
+    json!(if owner == world.agent_id { "you" } else { "someone_else" })
 }
 
 fn location(world: &World) -> Value {
@@ -309,7 +295,6 @@ fn avatars(world: &World, bounds: Bounds) -> Result<Value, ToolError> {
     }
     let me = world.agent.position;
     let my_region = world.main_region;
-    let positions = !world.rlva.has("showminimap");
     let mut rows = Vec::new();
     for s in crate::world::radar::sightings(world) {
         let flat = (s.position - me).truncate().length();
@@ -317,28 +302,23 @@ fn avatars(world: &World, bounds: Bounds) -> Result<Value, ToolError> {
         if distance.unwrap_or(flat) > bounds.radius {
             continue;
         }
-        let tag_hidden = !world.rlva.nametag_visible(s.id, world.agent_id, distance.unwrap_or(f32::MAX));
-        let (name, anonymous) = resident(world, s.id, tag_hidden);
-        let mut row = json!({
-            "name": name,
+        // nothing that tells who it is: no name, id, friend mark or position
+        let row = json!({
             "distance": distance.map(metres),
             "same_region": Some(s.region) == my_region,
             "loaded": s.loaded,
             "sitting": s.sitting,
         });
-        if anonymous {
-            row["anonymous"] = json!(true);
-        } else {
-            row["id"] = json!(s.id);
-            row["friend"] = json!(world.social.is_friend(&s.id));
-        }
-        if positions && s.altitude_known {
-            row["offset"] = offset(s.position - me);
-        }
         rows.push((distance.unwrap_or(flat), row));
     }
     let mut out = bounded(rows, bounds);
-    out["positions_hidden_by_rlv"] = json!(!positions);
+    // numbered once sorted, for this answer only: a label follows no one
+    // from one call to the next
+    if let Some(rows) = out["rows"].as_array_mut() {
+        for (n, row) in rows.iter_mut().enumerate() {
+            row["label"] = json!(format!("Avatar {}", n + 1));
+        }
+    }
     Ok(out)
 }
 
@@ -428,9 +408,8 @@ fn audio(obs: &Observation, bounds: Bounds) -> Result<Value, ToolError> {
         } else {
             "llPlaySound"
         };
-        // `sound_owner_name` (app/sound_explorer.rs): anonymous under
-        // @shownames, and no id given for any owner
-        let owner = (!e.owner.is_nil()).then(|| resident(world, e.owner, false).0).flatten();
+        // whose it is, never who (the Sound Explorer names the owner)
+        let owner = owner(world, e.owner, Uuid::nil(), false);
         let ago = |at: Instant| now.saturating_duration_since(at).as_secs();
         let mut row = json!({
             "kind": kind,

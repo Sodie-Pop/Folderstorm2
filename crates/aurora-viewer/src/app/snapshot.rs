@@ -1270,7 +1270,6 @@ impl App {
         // Folderstorm: not with photo mode in the world viewport (the interface is the window's)
         let in_viewport = self.photo_rect(renderer).is_some();
         let interface = !outfit && s.interface && snapshot::same_proportions(full, window) && !in_viewport;
-        let interface = interface || assistant.is_some_and(|a| a.interface && snapshot::same_proportions(full, window) && !in_viewport); // Folderstorm
         // (with the ambient occlusion on: GTAO may be forced over its method)
         let context = ContextPass::plan(size, tiles.len(), self.photo_ambient_occlusion() > 0);
         // (the outfit's photo mode keeps the viewfinder's looks: the

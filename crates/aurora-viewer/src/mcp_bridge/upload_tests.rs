@@ -569,7 +569,7 @@ fn a_snapshot_becomes_a_texture_plan_and_its_picture_needs_edit() {
     let Work::Snapshot(request) = planned.work else {
         panic!("a picture")
     };
-    assert!(!request.interface && !request.save);
+    assert!(!request.save);
     assert_eq!(request.format, super::picture::Format::Png);
     let mut png = Vec::new();
     image::RgbImage::from_pixel(256, 256, image::Rgb([9, 9, 9]))

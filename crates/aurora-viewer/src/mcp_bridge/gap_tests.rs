@@ -111,6 +111,70 @@ fn texture(id: Uuid, parent: Uuid, owner: Uuid, owner_mask: u32, everyone_mask: 
 // --- reads ---
 
 #[test]
+fn a_calling_card_never_names_the_resident_it_is_for() {
+    let mut inv = demo_inventory();
+    let card = Uuid::from_u128(99_800);
+    let link = Uuid::from_u128(99_801);
+    let friend = "Violet Wolf";
+    inv.add_items(vec![
+        InvItem {
+            id: card,
+            parent: DEMO_FOLDER,
+            name: friend.into(),
+            desc: "met at the plaza".into(),
+            asset_type: 2,
+            inv_type: 2,
+            asset_id: Uuid::from_u128(99_802),
+            creator: OTHER,
+            owner: AGENT,
+            owner_mask: actions::FULL,
+            ..Default::default()
+        },
+        InvItem {
+            id: link,
+            parent: SUBFOLDER,
+            name: friend.into(),
+            asset_type: 24,
+            inv_type: 2,
+            asset_id: card,
+            owner: AGENT,
+            ..Default::default()
+        },
+    ]);
+    let cx = ctx(&inv);
+    let clean = |out: &Value| {
+        let text = out.to_string();
+        assert!(!text.contains("Violet") && !text.contains("plaza"), "{text}");
+        assert!(
+            !text.contains(&OTHER.to_string()) && !text.contains(&Uuid::from_u128(99_802).to_string()),
+            "{text}"
+        );
+    };
+    let details = read(&cx, "inventory_item", json!({"item_id": card.to_string()}));
+    assert_eq!(details["name"], "Calling card");
+    assert_eq!(details["type"], "calling_card");
+    assert_eq!(details["created_by_you"], false);
+    clean(&details);
+    let through_link = read(&cx, "inventory_item", json!({"item_id": link.to_string()}));
+    assert_eq!(through_link["name"], "Calling card");
+    assert_eq!(through_link["link"]["target_name"], "Calling card");
+    clean(&through_link);
+    // a search by the friend's name finds nothing; by type, a nameless card
+    let by_name = read(&cx, "inventory_search", json!({"query": "violet", "limit": 200}));
+    assert_eq!(by_name["results"], json!([]), "{by_name}");
+    let cards = read(&cx, "inventory_search", json!({"type": "calling_card", "limit": 200}));
+    assert!(cards["results"].as_array().expect("results").iter().any(|r| r["id"] == json!(card)));
+    clean(&cards);
+    let listed = read(&cx, "inventory_list_folder", json!({"folder_id": DEMO_FOLDER.to_string()}));
+    clean(&listed);
+    clean(&read(
+        &cx,
+        "inventory_get_many",
+        json!({"ids": [card.to_string(), link.to_string()]}),
+    ));
+}
+
+#[test]
 fn get_many_gives_items_and_folders_with_the_asset_id_rule() {
     let inv = demo_inventory();
     let cx = ctx(&inv);
@@ -265,7 +329,17 @@ fn search_filters_by_creator_rights_worn_favorite_date_and_links() {
             .map(|r| r["id"].clone())
             .collect()
     };
-    assert_eq!(ids(json!({"creator_id": OTHER.to_string()})), vec![json!(SCRIPT)]);
+    // only whether the user made it: never another resident's id
+    assert!(ids(json!({"created_by_you": false, "limit": 200})).contains(&json!(SCRIPT)));
+    assert!(!ids(json!({"created_by_you": true, "limit": 200})).contains(&json!(SCRIPT)));
+    let details = read(&cx, "inventory_item", json!({"item_id": SCRIPT.to_string()}));
+    assert_eq!(details["created_by_you"], false);
+    assert!(details.get("creator_id").is_none());
+    assert!(!details.to_string().contains(&OTHER.to_string()), "{details}");
+    assert_eq!(
+        read(&cx, "inventory_item", json!({"item_id": TEXTURE.to_string()}))["created_by_you"],
+        json!(inv.items[&TEXTURE].creator == inv.owner)
+    );
     assert_eq!(ids(json!({"description": "door"})), vec![json!(SCRIPT)]);
     let no_copy = ids(json!({"copyable": false, "folder_id": DEMO_FOLDER.to_string()}));
     assert!(
@@ -292,14 +366,16 @@ fn search_filters_by_creator_rights_worn_favorite_date_and_links() {
     assert!(ids(json!({"filter_links": "only", "copyable": true, "limit": 200})).contains(&json!(LINK)));
     // an item filter leaves the folders out; the favorite filter keeps them
     assert!(
-        ids(json!({"query": "", "creator_id": AGENT.to_string()}))
+        ids(json!({"query": "", "created_by_you": true}))
             .iter()
             .all(|id| *id != json!(DEMO_FOLDER))
     );
     for bad in [
         json!({"worn": "yes"}),
         json!({"filter_links": "some"}),
-        json!({"creator_id": "nope"}),
+        json!({"created_by_you": "nope"}),
+        // a resident's id is no longer a filter
+        json!({"creator_id": OTHER.to_string()}),
         json!({"created_after": "today"}),
     ] {
         assert_eq!(

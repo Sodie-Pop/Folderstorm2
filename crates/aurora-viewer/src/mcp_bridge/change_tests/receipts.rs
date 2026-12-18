@@ -27,6 +27,29 @@ fn newest(desk: &mut Desk, inv: &Inventory) -> Value {
 }
 
 #[test]
+fn a_calling_card_move_names_the_resident_only_in_the_dialog() {
+    let inv = demo_inventory();
+    let card = Uuid::from_u128(8114);
+    let name = &inv.items[&card].name;
+    let mut desk = desk_with(Preset::AskBeforeChanges.permissions());
+    let args = json!({"ids": [card.to_string()], "folder_id": SUBFOLDER.to_string()});
+    let (request, _answer) = call("inventory_move", args, true);
+    let now = Instant::now();
+    desk.take(request, &ctx(&inv), now);
+    let question = desk.question(now).expect("asked");
+    assert!(question.summary.contains(name));
+    let pending = newest(&mut desk, &inv);
+    assert_eq!(pending["state"], "asking");
+    assert_eq!(pending["summary"], "Calling card");
+    assert!(!pending.to_string().contains(name));
+    desk.decide(question.number, false);
+    desk.tick(&IDLE, now);
+    let refused = newest(&mut desk, &inv);
+    assert_eq!(refused["state"], "refused");
+    assert!(!refused.to_string().contains(name));
+}
+
+#[test]
 fn every_change_gets_a_receipt_whatever_its_end() {
     let inv = demo_inventory();
     let cx = ctx(&inv);
