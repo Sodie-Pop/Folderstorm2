@@ -121,6 +121,7 @@ fn taskbar_rows(cx: &mut Cx) {
 fn clear_row(cx: &mut Cx) {
     let p = cx.p;
     let count = cx.s.folderstorm_desktop.shortcuts.len();
+    cx.link_as("folderstorm_desktop.clear_shortcuts");
     words(cx, &["fs-search-desktop"])
         .wide()
         .row(tr!("fs-desktop-clear"), tr!("fs-desktop-clear-help"), &Nothing, |ui, s| {

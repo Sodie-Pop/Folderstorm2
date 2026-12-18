@@ -249,6 +249,7 @@ pub(in crate::ui::options) fn group(cx: &mut Cx) {
                 false
             });
         }
+        cx.link_as("folderstorm_alerts.enabled");
         words(cx, &["fs-search-background-alerts"]).unfolded().row(
             tr!("fs-alerts-enable"),
             tr!("fs-alerts-enable-help"),
@@ -260,6 +261,7 @@ pub(in crate::ui::options) fn group(cx: &mut Cx) {
         );
         let off = !shared.enabled;
         cx.subs(off, |cx| {
+            cx.link_as("folderstorm_alerts.volume");
             words(cx, &["fs-search-background-alerts"]).row(tr!("fs-alerts-volume"), tr!("fs-alerts-volume-help"), &Nothing, |ui, _| {
                 let mut percent = (shared.volume * 100.0).round();
                 if ui
@@ -270,6 +272,7 @@ pub(in crate::ui::options) fn group(cx: &mut Cx) {
                 }
                 false
             });
+            cx.link_as("folderstorm_alerts.cooldown_secs");
             words(cx, &["fs-search-background-alerts"]).row(
                 tr!("fs-alerts-cooldown"),
                 tr!("fs-alerts-cooldown-help"),
@@ -280,6 +283,7 @@ pub(in crate::ui::options) fn group(cx: &mut Cx) {
                 },
             );
             for event in AlertEvent::ALL {
+                cx.link_as(format_args!("folderstorm_alerts.event.{event:?}"));
                 words(cx, &["fs-search-background-alerts"])
                     .wide()
                     .row(event.label(), tr!("fs-alerts-event-help"), &Nothing, |ui, _| {
@@ -293,6 +297,7 @@ pub(in crate::ui::options) fn group(cx: &mut Cx) {
                         false
                     });
             }
+            cx.link_as("folderstorm_alerts.reset");
             cx.row(tr!("fs-alerts-reset"), tr!("fs-alerts-reset-help"), &Nothing, |ui, _| {
                 if widgets::flat_button(ui, &p, tr!("common-default")).clicked() {
                     shared = Shared::default();

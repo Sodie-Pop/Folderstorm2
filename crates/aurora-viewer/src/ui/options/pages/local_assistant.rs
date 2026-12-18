@@ -62,6 +62,7 @@ pub(in crate::ui::options) fn link(cx: &mut Cx) {
     let on = mcp_bridge::session().unwrap_or(cx.s.local_assistant).enabled;
     // its own group, so that the search names its place (Privacy ›)
     cx.group(tr!("fs-mcp-group"), |cx| {
+        cx.link_as("privacy.local_assistant");
         words(cx, &["fs-search-mcp"]).row_with(tr!("fs-mcp-group"), tr!("fs-mcp-link-help"), &Nothing, |ui, _, st, _| {
             let state = if on { tr!("fs-mcp-link-on") } else { tr!("fs-mcp-status-off") };
             ui.label(egui::RichText::new(state).size(12.5).color(p.muted));
@@ -97,6 +98,7 @@ pub(in crate::ui::options) fn page(cx: &mut Cx) {
             });
         }
         // what the bridge does now, beside the switch: a coloured pill
+        cx.link_as("local_assistant.status");
         words(cx, &["fs-search-mcp"]).row(tr!("fs-mcp-status"), tr!("fs-mcp-status-hint"), &Nothing, |ui, _| {
             let (text, color) = match (status.port, &status.failure) {
                 (Some(port), _) => (tr!("fs-mcp-status-ready", port = port.to_string()), p.success),
@@ -106,6 +108,7 @@ pub(in crate::ui::options) fn page(cx: &mut Cx) {
             status_pill(ui, &text, color);
             false
         });
+        cx.link_as("local_assistant.session_only");
         words(cx, &["fs-search-mcp"]).row(tr!("fs-mcp-session-only"), tr!("fs-mcp-session-only-hint"), &Nothing, |ui, s| {
             let mut only = session.is_some();
             if toggle(ui, &p, &mut only) {
@@ -278,6 +281,11 @@ pub(in crate::ui::options) fn page(cx: &mut Cx) {
                 });
             }
         });
+        cx.link_as("local_assistant.upload_budget");
+        words(cx, &["fs-search-mcp"]).row(tr!("fs-mcp-budget"), tr!("fs-mcp-budget-hint"), &Nothing, |ui, _| {
+            upload_budget(ui, &p);
+            false
+        });
         cx.note(tr!("fs-mcp-changes-note"));
     });
     cx.group(tr!("fs-mcp-activity"), |cx| {
@@ -366,6 +374,7 @@ pub(in crate::ui::options) fn page(cx: &mut Cx) {
             (setup::Client::Cursor, "Cursor", false),
             (setup::Client::Codex, "Codex", false),
         ];
+        cx.link_as("local_assistant.setup_client");
         words(cx, &["fs-search-mcp"]).row(tr!("fs-mcp-setup-client"), tr!("fs-mcp-setup-client-hint"), &Nothing, |ui, _| {
             let mut chosen = client();
             if segmented(ui, &p, &mut chosen, &clients) {
@@ -376,6 +385,7 @@ pub(in crate::ui::options) fn page(cx: &mut Cx) {
         });
         let sidecar = setup::sidecar_path();
         let present = sidecar.as_ref().is_some_and(|path| path.is_file());
+        cx.link_as("local_assistant.setup_copy");
         words(cx, &["fs-search-mcp"])
             .wide()
             .row(tr!("fs-mcp-setup-copy"), tr!("fs-mcp-setup-copy-hint"), &Nothing, |ui, _| {
@@ -410,6 +420,7 @@ pub(in crate::ui::options) fn page(cx: &mut Cx) {
                 false
             });
         let running = status.port.is_some();
+        cx.link_as("local_assistant.check");
         words(cx, &["fs-search-mcp"])
             .wide()
             .row(tr!("fs-mcp-check"), tr!("fs-mcp-check-hint"), &Nothing, |ui, _| {
@@ -511,4 +522,87 @@ fn receipt_line(ui: &mut egui::Ui, p: &crate::theme::Palette, receipt: &mcp_brid
         ui.add(egui::Label::new(egui::RichText::new(line).size(12.0).color(p.ink)).truncate())
             .on_hover_text(who);
     });
+}
+
+/// The allowance is shared across sessions, independent of undoable settings.
+fn upload_budget(ui: &mut egui::Ui, p: &crate::theme::Palette) {
+    use aurora_i18n::tr;
+    use mcp_bridge::uploads::budget::Balance;
+    use widgets::{ActionKind, action_button};
+    let Some(store) = mcp_bridge::upload_budget() else {
+        ui.label(tr!("fs-mcp-budget-login"));
+        return;
+    };
+    let id = egui::Id::unique(("mcp_upload_budget", &store));
+    let mut dialog = ui.data(|d| d.get_temp::<(Balance, u32, bool)>(id));
+    let size = egui::vec2(0.0, 26.0);
+    // Cache only the display, never a spending decision or confirmation.
+    let display = id.with("remaining");
+    let now = std::time::Instant::now();
+    let cached = ui.data(|d| d.get_temp::<(std::time::Instant, Option<Balance>)>(display));
+    let balance = match cached {
+        Some((time, amount)) if now.duration_since(time).as_millis() < 500 => amount,
+        _ => {
+            let amount = store.read().ok();
+            ui.data_mut(|d| d.insert_temp(display, (now, amount)));
+            amount
+        }
+    };
+    let Some(balance) = balance else {
+        ui.colored_label(p.danger, tr!("fs-mcp-budget-error"));
+        return;
+    };
+    ui.label(tr!("fs-mcp-budget-left", amount = balance.remaining.to_string()));
+    if action_button(ui, p, "pencil", tr!("fs-mcp-budget-set"), ActionKind::Flat, size).clicked() {
+        dialog = Some((balance, balance.remaining, false));
+    }
+    if let Some((before, mut amount, mut review)) = dialog {
+        let mut close = false;
+        let mut failed = false;
+        let modal = widgets::Modal::new(id.with("confirm")).show(ui.ctx(), |ui| {
+            ui.set_width(360.0);
+            ui.strong(tr!("fs-mcp-budget"));
+            ui.add_space(8.0);
+            if review {
+                widgets::dialog_text(
+                    ui,
+                    egui::RichText::new(tr!(
+                        "fs-mcp-budget-confirm",
+                        before = before.remaining.to_string(),
+                        amount = amount.to_string()
+                    )),
+                );
+            } else {
+                widgets::dialog_text(ui, egui::RichText::new(tr!("fs-mcp-budget-hint")));
+                ui.add(egui::DragValue::new(&mut amount).range(0..=i32::MAX as u32).prefix("L$"));
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if review {
+                    if action_button(ui, p, "check", tr!("fs-mcp-budget-apply"), ActionKind::Primary, size).clicked() {
+                        failed = store.confirm(before, amount).is_err();
+                        close = true;
+                    }
+                } else if action_button(ui, p, "arrow-right", tr!("fs-mcp-budget-review"), ActionKind::Primary, size).clicked() {
+                    review = true;
+                }
+                if action_button(ui, p, "x", tr!("common-cancel"), ActionKind::Flat, size).clicked() {
+                    close = true;
+                }
+            });
+        });
+        let closed = close || modal.should_close();
+        ui.data_mut(|d| {
+            if closed {
+                d.remove::<(Balance, u32, bool)>(id);
+                d.remove::<(std::time::Instant, Option<Balance>)>(display);
+                d.insert_temp(id.with("error"), failed);
+            } else {
+                d.insert_temp(id, (before, amount, review));
+            }
+        });
+    }
+    if ui.data(|d| d.get_temp::<bool>(id.with("error"))).unwrap_or(false) {
+        ui.colored_label(p.danger, tr!("fs-mcp-budget-error"));
+    }
 }

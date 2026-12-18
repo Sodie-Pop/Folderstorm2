@@ -788,4 +788,4 @@ Planned and built in [mcp-objects.md](mcp-objects.md), on
 `object_contents_remove`, `object_operation_status`, `object_take_copy`,
 `object_take`, `object_rez_identify`; capability `objects: 1`; classes
 `objects` ("My objects' contents") and `take` ("Take my objects"); remove
-and take always ask; every change needs a `client_request_id`.
+always asks. Take follows its level. Every change needs a `client_request_id`.

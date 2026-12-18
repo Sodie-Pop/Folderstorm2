@@ -33,7 +33,7 @@ pub enum Class {
     /// record an uncertain copy or rez (folderstorm/plans/mcp-objects.md).
     Objects,
     /// Folderstorm: take such objects, or copies of them, into the
-    /// inventory (taking one out of the world always asks).
+    /// inventory.
     Take,
     /// Folderstorm: start, stop and reset scripts inside such objects, and
     /// leave a script running after a save
@@ -47,8 +47,7 @@ pub enum Class {
     /// and rez new ones on land where the user may build
     /// (folderstorm/plans/mcp-building.md).
     Build,
-    /// Folderstorm: change what the next owner of an item of the user's
-    /// inventory may do (copy, modify, transfer), with the Properties
+    /// Folderstorm: change what the next owner of an inventory item or rezzed object may do (copy, modify, transfer), with the Properties
     /// window's rules (folderstorm/plans/mcp-building.md).
     NextOwner,
     /// Folderstorm: play gestures on the user's avatar (their animations,
@@ -58,9 +57,8 @@ pub enum Class {
     /// Folderstorm: pose the user's own avatar on this screen, and save
     /// that pose as a new file (folderstorm/plans/mcp-gestures.md).
     Pose,
-    /// Folderstorm: upload local files as new inventory items, and open a
-    /// Collada file in the uploader's Mesh window; anything that costs L$
-    /// always asks, with its price (folderstorm/plans/mcp-uploads.md).
+    /// Folderstorm: upload local files as new inventory items, including meshes.
+    /// Paid plans outside the confirmed budget ask with their price (folderstorm/plans/mcp-uploads.md).
     Upload,
 }
 

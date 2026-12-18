@@ -48,7 +48,10 @@ pub enum Work {
     Create(super::inventory_edits::Creation),
     /// Folderstorm: an entry's picture from a texture, through the Image
     /// window's path (phase 3).
-    Image { target: Uuid, texture: Uuid },
+    Image {
+        target: Uuid,
+        texture: Uuid,
+    },
     /// Folderstorm: a move, a take-off or landing, a teleport (phase 3,
     /// part 4).
     Navigate(super::navigation::Work),
@@ -81,6 +84,7 @@ pub enum Work {
     Upload,
     /// Folderstorm: a Collada file opened in the uploader's Mesh window.
     MeshReview(std::path::PathBuf),
+    MeshPreview(Box<super::uploads::mesh::Input>),
 }
 
 #[derive(Debug, Clone)]

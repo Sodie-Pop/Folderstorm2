@@ -31,6 +31,7 @@ packs it, `Cap` = ModifyMaterialParams as `build/materials.rs` posts it),
 | `build_rez_primitive` | Build (+ Read) | level | Rez a cube, sphere, cylinder or cone with explicit `position`, `rotation`, `scale`. |
 | `build_rez_inventory` | Build (+ Read) | level | Rez a copy of one of the user's copyable inventory objects (`item_id`) at `position`; the item stays in the inventory. |
 | `inventory_permissions_get` | Read | – | An item's masks (base, owner, group, everyone, next owner) as copy / modify / transfer, whether the next owner's rights may be changed and why not, and a `revision`. |
+| `build_object_next_owner_set` | NextOwner (+ Read) | level | Set next-owner rights on a rezzed root using a fresh permission revision. |
 | `inventory_next_owner_set` | NextOwner (+ Read) | level | Set the next owner's `copy`, `modify`, `transfer` of one item at its revision, with the Properties window's rules. |
 
 Every change needs a `client_request_id` (a rez can never be looked at
@@ -133,18 +134,16 @@ avatar (and of `@fartouch`'s limit). Scales: the region's prim limits
   bits of the next owner mask, the group and everyone masks and the sale
   stay as they are: the patch is the window's `permissions` block with
   only the next owner's C/M/T changed.
-- **Objects are left out of `inventory_next_owner_set` (decision, to
-  review).** The Legacy Viewer (LLSidepanelItemInfo) and Folderstorm (C++)
-  set the object's `II_FLAGS_OBJECT_SLAM_PERM` flag when an object item's
-  next owner rights change, so that a rezzed copy takes them; Aurora's
-  Properties window sends no flag. Until that is settled, the tool refuses
-  object items rather than guess which rule applies; the user changes them
-  in Properties.
-  **TODO after #63 merges** (branch `claude/object-slam-perm`, which adds
-  `folderstorm::rez_overrides` and makes `confirmed()` compare `flags`):
-  add `rez_overrides::flags(..)` to the patch and accept object items
-  (tests: the slam flag set on an object item, the confirmation comparing
-  flags, objects no longer refused).
+- `inventory_next_owner_set` applies the Properties window's
+  `II_FLAGS_OBJECT_SLAM_PERM` flag to object items. Verification includes
+  the flags so that a rezzed copy receives the new next-owner mask.
+- For a rezzed root, read `build_object_get` with `permissions: true`.
+  The viewer requests masks from the grid. Pass the revision, `object_id`,
+  `copy`, `modify`, `transfer` and a unique `client_request_id` to
+  `build_object_next_owner_set`. The root must belong to the logged-in
+  account and permit modification. The viewer checks base and owner masks,
+  requires Copy or Transfer, and checks the server echo. Read the root again
+  after an unconfirmed result.
 
 ## Revisions and stale checks
 
@@ -209,7 +208,7 @@ region); parcel (not buildable, another parcel, unknown); revisions
 (expired, changed, own change, another object); textures and materials
 (not full rights, link, Library, wrong type, PBR face refused); rez
 inventory (no copy, not an object, worn); next owner (rules matrix, base
-and owner bounds, no-copy needs transfer, settings, objects refused,
+and owner bounds, no-copy needs transfer, settings, object slam flags, rezzed roots,
 stale revision, NextOwner's levels (Allow: no dialog, Ask, Never; Edit
 on Never does not refuse it), the patch keeps the other bits); outcomes (transform confirmed, timeout unconfirmed then late,
 candidates, `object_rez_identify` on a rez receipt); no asset id in any
@@ -222,9 +221,6 @@ the server's handling of next owner rights, the dialog's look.
 
 - PBR overrides (Folderstorm (C++) left them to native Build too).
 - Resizing a linkset (its children's transforms reviewed together).
-- Next owner rights of objects: after #63 merges, add
-  `rez_overrides::flags(..)` to the patch and accept object items (see
-  "Creators' permissions").
 
 ## As built
 

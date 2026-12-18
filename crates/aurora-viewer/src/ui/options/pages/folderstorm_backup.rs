@@ -23,6 +23,7 @@ pub(in crate::ui::options) fn group(cx: &mut Cx) {
     let p = cx.p;
     cx.group(tr!("fs-backup-group"), |cx| {
         cx.note(tr!("fs-backup-intro"));
+        cx.link_as("folderstorm_backup.export");
         words(cx, &["fs-search-backup"]).row_with(tr!("fs-backup-export"), tr!("fs-backup-export-help"), &Nothing, |ui, s, _, _| {
             let ctx = ui.ctx().clone();
             let (busy, status) = jobs::with(&ctx, |st| (st.busy(), st.export_status.clone())).unwrap_or_default();
@@ -44,6 +45,7 @@ pub(in crate::ui::options) fn group(cx: &mut Cx) {
             });
             false
         });
+        cx.link_as("folderstorm_backup.import");
         words(cx, &["fs-search-backup"]).row_with(tr!("fs-backup-import"), tr!("fs-backup-import-help"), &Nothing, |ui, s, _, _| {
             let ctx = ui.ctx().clone();
             let (busy, status) = jobs::with(&ctx, |st| (st.busy(), st.import_status.clone())).unwrap_or_default();
@@ -66,6 +68,7 @@ pub(in crate::ui::options) fn group(cx: &mut Cx) {
             dialog(&ctx, &p, s);
             false
         });
+        cx.link_as("folderstorm_backup.folder");
         words(cx, &["fs-search-backup"]).row_with(tr!("fs-backup-folder"), tr!("fs-backup-folder-help"), &Nothing, |ui, _, _, _| {
             if action_button(
                 ui,
@@ -96,6 +99,7 @@ pub(in crate::ui::options) fn group(cx: &mut Cx) {
                 "",
             );
         });
+        cx.link_as("folderstorm_backup.list");
         words(cx, &["fs-search-backup"]).row_with(tr!("fs-backup-list"), tr!("fs-backup-list-help"), &Nothing, |ui, _, _, _| {
             let ctx = ui.ctx().clone();
             let busy = jobs::with(&ctx, |st| st.busy()).unwrap_or(false);

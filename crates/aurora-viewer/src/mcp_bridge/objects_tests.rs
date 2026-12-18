@@ -3,7 +3,7 @@
 //! (owner first, then the contents), the permissions matrix (owned,
 //! deeded, someone else's, no modify, worn; the source items), snapshots
 //! and staleness, puts (a script stopped, a verified copy, a hidden one
-//! reconciled), rename, remove and take (always asking), RLVa, receipts
+//! reconciled), rename, remove (always asking) and take, RLVa, receipts
 //! and the required `client_request_id`, and `object_rez_identify`.
 
 use super::changes::Work;
@@ -784,7 +784,7 @@ fn a_snapshot_is_checked_again_just_before_the_send() {
 }
 
 #[test]
-fn take_always_asks_take_copy_follows_its_level_and_both_watch_the_outcome() {
+fn take_and_take_copy_follow_their_level_and_watch_the_outcome() {
     let mut world = plaza();
     let mut sim = Sim::plaza();
     let now = Instant::now();
@@ -816,7 +816,7 @@ fn take_always_asks_take_copy_follows_its_level_and_both_watch_the_outcome() {
     );
     assert!(reply["item_id"].as_str().is_some());
     assert!(world.objects.index_of_uuid(&object).is_some(), "the original stays");
-    // take: always asks, then leaves the world
+    // Take on Allow also runs without a question.
     let answer = change(
         &mut desk,
         &world,
@@ -824,9 +824,7 @@ fn take_always_asks_take_copy_follows_its_level_and_both_watch_the_outcome() {
         json!({"object_id": object.to_string(), "snapshot_id": snap, "client_request_id": "t-2"}),
         now,
     );
-    let q = desk.question(now).expect("always asks");
-    assert!(q.summary.contains("leaves the world"), "{}", q.summary);
-    desk.decide(q.number, true);
+    assert!(desk.question(now).is_none());
     run(&mut desk, &mut world, &mut sim, now).expect("sent");
     desk.tick_reads(&world, now);
     let reply = answered(&answer).expect("taken");
@@ -834,6 +832,30 @@ fn take_always_asks_take_copy_follows_its_level_and_both_watch_the_outcome() {
         (reply["done"].as_bool(), reply["removed_from_world"].as_bool()),
         (Some(true), Some(true))
     );
+}
+
+#[test]
+fn take_asks_on_ask_and_refuses_on_never() {
+    let world = plaza();
+    let now = Instant::now();
+    for level in [Level::Ask, Level::Never] {
+        let mut permissions = allow_all();
+        permissions.set(Class::Take, level);
+        let mut desk = desk_with(permissions);
+        let snap = snapshot(&mut desk, &world, &mut Sim::plaza(), now);
+        let answer = change(
+            &mut desk,
+            &world,
+            TAKE,
+            json!({"object_id": prim_id(BOX_LOCAL), "snapshot_id": snap, "client_request_id": "t-3"}),
+            now,
+        );
+        if level == Level::Ask {
+            assert!(desk.question(now).expect("asks").summary.contains("leaves the world"));
+        } else {
+            assert_eq!(refused_code(&answer), ErrorCode::PermissionDenied);
+        }
+    }
 }
 
 #[test]

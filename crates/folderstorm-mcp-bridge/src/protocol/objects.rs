@@ -38,10 +38,9 @@ pub fn handles(tool: &str) -> bool {
 }
 
 /// The calls that ask the user even on Allow: a removal from an object
-/// cannot be undone (no Trash), and a take removes the object from the
-/// world.
+/// cannot be undone (no Trash).
 pub fn always_asks(tool: &str) -> bool {
-    tool == REMOVE || tool == TAKE
+    tool == REMOVE
 }
 
 /// Every change of this group needs its `client_request_id`: an object's
@@ -53,7 +52,7 @@ pub fn needs_client_request_id(tool: &str) -> bool {
 
 /// The tools an MCP client should mark as destructive.
 pub fn destructive(tool: &str) -> bool {
-    always_asks(tool)
+    matches!(tool, REMOVE | TAKE)
 }
 
 const fn read(name: &'static str, description: &'static str, schema: fn() -> Value, wait: Duration) -> ToolSpec {
@@ -237,7 +236,7 @@ pub const OBJECT_TOOLS: &[ToolSpec] = &[
     ),
     change(
         TAKE,
-        "Take one linkset you own and may modify into an ordinary inventory folder: it leaves the world. Always asks the user. Not an attachment, not an object someone sits on. Needs a fresh snapshot of its root and a client_request_id. Never take again after an unclear answer: look first.",
+        "Take one linkset you own and may modify into an ordinary inventory folder: it leaves the world. Follows the Take permission. Not an attachment, not an object someone sits on. Needs a fresh snapshot of its root and a client_request_id. Never take again after an unclear answer: look first.",
         Class::Take,
         take_schema,
     ),
@@ -291,12 +290,10 @@ mod tests {
     }
 
     #[test]
-    fn remove_and_take_always_ask_and_are_destructive() {
-        for tool in [REMOVE, TAKE] {
-            assert!(always_asks(tool) && destructive(tool));
-            assert!(super::super::always_asks(tool, &json!({})), "{tool}");
-        }
-        for tool in [PUT, RENAME, RECONCILE, TAKE_COPY, REZ_IDENTIFY, LIST] {
+    fn only_remove_always_asks_both_remove_and_take_are_destructive() {
+        assert!(destructive(REMOVE) && destructive(TAKE));
+        assert!(super::super::always_asks(REMOVE, &json!({})));
+        for tool in [PUT, RENAME, RECONCILE, TAKE, TAKE_COPY, REZ_IDENTIFY, LIST] {
             assert!(!super::super::always_asks(tool, &json!({})), "{tool}");
         }
     }
