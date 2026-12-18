@@ -720,6 +720,39 @@ fn a_rez_from_the_inventory_needs_a_copyable_object_and_keeps_the_item() {
 }
 
 #[test]
+fn a_calling_card_permission_read_hides_the_resident() {
+    let mut world = plaza();
+    let card = Uuid::from_u128(99_800);
+    let parent = world.inventory.items[&NOTECARD].parent;
+    let friend = "Example Resident";
+    world.inventory.add_items(vec![InvItem {
+        id: card,
+        parent,
+        name: friend.into(),
+        desc: "private note".into(),
+        asset_type: super::tools::AT_CALLING_CARD,
+        inv_type: 2,
+        creator: STRANGER,
+        owner: DEMO_AGENT,
+        owner_mask: actions::FULL,
+        ..Default::default()
+    }]);
+
+    let mut desk = desk_with(allow_all());
+    let (c, answer) = call(PERMISSIONS_GET, json!({"item_id": card.to_string()}));
+    desk.take(c, &ctx(&world), Instant::now());
+    let read = answered(&answer).expect("read");
+    assert_eq!(read["name"], "Calling card");
+    assert_eq!(read["type"], "calling_card");
+    assert_eq!(read["owner"], json!({"copy": true, "modify": true, "transfer": true}));
+    assert_eq!(read["next_owner_editable"], false);
+    let text = read.to_string();
+    assert!(!text.contains(friend));
+    assert!(!text.contains("private note"));
+    assert!(!text.contains(&STRANGER.to_string()));
+}
+
+#[test]
 fn permissions_are_read_with_a_revision_and_no_asset_id() {
     let world = plaza();
     let mut desk = desk_with(allow_all());

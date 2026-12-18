@@ -116,9 +116,10 @@ Folderstorm2's compliance review of 2026-12-11 asked for it.
 - **Calling cards**: named after a friend, and that friend is their creator.
   Every calling card, and every link to one, reads as `Calling card`, with
   no description and no asset id; a search matches that name only, so a
-  friend's name finds nothing (`tools::shown_name`). In a batch plan its
-  row reads the same, and a rename leaves it out (a `{name}` pattern would
-  carry the name into the answer); a wear refusal does not quote it.
+  friend's name finds nothing (`tools::shown_name`). `inventory_permissions_get`
+  uses the same label when it returns the permission masks. A batch plan
+  also uses that label and skips the card on rename because a `{name}`
+  pattern would reveal the name. A wear refusal does not quote it.
 - **Pictures**: never the viewer's windows (chat, IMs, name tags, hover
   text). `camera_snapshot` has no `interface` argument; `interface: true`
   from an older client is refused (`not_allowed`), `false` is still taken.

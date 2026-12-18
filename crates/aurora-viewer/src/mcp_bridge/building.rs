@@ -722,7 +722,7 @@ impl Building {
         let world = cx.objects.world.ok_or_else(|| err(ErrorCode::NotReady, "not logged in"))?;
         let item = own_item(cx, world, id)?;
         let refusal = next_owner_refusal(cx, item);
-        let name = shown(world, &item.name);
+        let name = shown(world, super::tools::shown_name(cx.inv, item));
         Ok(json!({
             "item_id": item.id,
             "name": name,
