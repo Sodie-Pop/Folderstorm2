@@ -117,9 +117,12 @@ Folderstorm2's compliance review of 2026-12-11 asked for it.
   Every calling card, and every link to one, reads as `Calling card`, with
   no description and no asset id; a search matches that name only, so a
   friend's name finds nothing (`tools::shown_name`). `inventory_permissions_get`
-  uses the same label when it returns the permission masks. A batch plan
-  also uses that label and skips the card on rename because a `{name}`
-  pattern would reveal the name. A wear refusal does not quote it.
+  uses the same label when it returns the permission masks. For a change
+  to a card or link, the approval dialog can show the user the name, but
+  `assistant_operation_status` gives the receipt the generic label even
+  while approval is pending. A batch plan also uses that label and skips
+  the card on rename because a `{name}` pattern would reveal the name.
+  A wear refusal does not quote it.
 - **Pictures**: never the viewer's windows (chat, IMs, name tags, hover
   text). `camera_snapshot` has no `interface` argument; `interface: true`
   from an older client is refused (`not_allowed`), `false` is still taken.
