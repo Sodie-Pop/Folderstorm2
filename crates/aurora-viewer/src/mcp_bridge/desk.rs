@@ -257,17 +257,17 @@ fn refuse_as(call: Pending, decision: receipts::Decision, message: &str) {
 
 /// Folderstorm: the inventory ids a change names (never asset ids: only
 /// what the inventory holds), for its receipt.
-fn targets(args: &Value, inv: &crate::world::inventory::Inventory) -> Vec<String> {
+fn targets(args: &Value, inv: &crate::world::inventory::Inventory) -> Vec<Uuid> {
     let mut out = Vec::new();
     let mut add = |value: &Value| {
         if let Some(id) = value.as_str().and_then(|s| Uuid::parse_str(s.trim()).ok())
             && (inv.items.contains_key(&id) || inv.folders.contains_key(&id))
-            && !out.contains(&id.to_string())
+            && !out.contains(&id)
         {
-            out.push(id.to_string());
+            out.push(id);
         }
     };
-    for key in ["id", "item_id", "outfit_id", "folder_id"] {
+    for key in ["id", "item_id", "outfit_id", "folder_id", "thumbnail_id"] {
         add(&args[key]);
     }
     for key in ["ids", "item_ids"] {
@@ -481,8 +481,8 @@ impl Desk {
                 }
             }
         }
-        // Folderstorm: a teleport (and a picture with the interface) asks
-        // even on Allow, a call made in the process too
+        // Folderstorm: a teleport asks even on Allow, a call made in the
+        // process too
         if spec.class.is_some() && protocol::always_asks(&call.tool, &call.arguments) {
             call.ask = true;
         }
@@ -680,16 +680,26 @@ impl Desk {
                 if matches!(&planned.work, Work::Gesture(w) if w.says()) {
                     call.ask = true;
                 }
-                // Folderstorm: an upload that costs L$ always asks, with
-                // its price (mcp-uploads.md)
-                if Uploads::always_asks(&call) {
+                // An automatic upload must fit the confirmed allowance.
+                if self.uploads.needs_approval(&call) {
                     call.ask = true;
                 }
                 call.receipt(|r| {
-                    r.set_summary(&planned.summary);
+                    let mut summary = planned.summary.as_str();
                     if r.targets.is_empty() {
-                        r.set_targets(targets(&call.arguments, cx.inv));
+                        let ids = targets(&call.arguments, cx.inv);
+                        // The user needs the name in the approval dialog. The assistant
+                        // can read this receipt even while that dialog is still open.
+                        if ids
+                            .iter()
+                            .filter_map(|id| cx.inv.items.get(id))
+                            .any(|item| tools::calling_card(cx.inv, item))
+                        {
+                            summary = tools::CALLING_CARD_NAME;
+                        }
+                        r.set_targets(ids.iter().map(Uuid::to_string));
                     }
+                    r.set_summary(summary);
                 });
                 if call.ask {
                     self.ask(call, planned.summary, now);

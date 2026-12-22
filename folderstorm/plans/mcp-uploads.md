@@ -26,9 +26,10 @@ window for Collada review.
 | `camera_get` | Read | – | Where the camera is: position, focus (target), distance, field of view, and the avatar's position. Read only. |
 | `inventory_upload_preview` | Read | – | Checks 1–32 local files, or one local folder, reads and hashes them on a worker, decodes them as the uploader does, prices each file with this account's prices, and keeps the frozen bytes as a plan for 120 s. Answers `plan_id`, rows (name, kind, folder, bytes, SHA-256, size, price), the folders to create, the total, the balance and `execution`. Uploads nothing. |
 | `inventory_snapshot_upload` | Camera (+ Read) | level (Camera) | Takes a picture as `camera_snapshot` does (world view, no interface) and keeps it as a one-file upload plan for 120 s, priced as a texture, with an optional entry to set it on as its picture afterwards. Uploads nothing. |
-| `inventory_upload_execute` | Upload (+ Read; + Edit when the plan sets a picture) | level; **always** when the total is above L$0 | Uploads a plan once: folders first, then the files one by one, each with its frozen price. Required `client_request_id`. Answers early (operations) with `operation_id`. |
+| `inventory_upload_execute` | Upload (+ Read, Edit for pictures, NextOwner for custom mesh rights) | level and remaining budget | Uploads a plan once: folders first, then the files one by one, each with its frozen price. Required `client_request_id`. Answers early (operations) with `operation_id`. |
 | `inventory_upload_status` | Read | – | The run's per-file outcomes, folders created, L$ spent, by `plan_id` or `operation_id`. |
 | `inventory_upload_cancel` | – (bound to the login) | – | Stops the files not sent yet; an upload already sent runs to its answer. Never undoes an accepted upload or its charge. `assistant_operation_cancel` and Preferences' Stop do the same. |
+| `inventory_upload_mesh_preview` | Upload + Read (+ NextOwner for explicit permissions) | level | Configure a DAE, glTF or GLB and quote it for `inventory_upload_execute`. |
 | `inventory_upload_mesh_review` | Upload | level | Opens one local Collada (`.dae`) file in the uploader's Mesh window. Uploads nothing: the window shows the fee, and the user finishes by hand. Refused while the uploader is busy or already holds a mesh. |
 
 Names are Folderstorm (C++)'s; no `viewer_session` argument (the sidecar
@@ -43,12 +44,20 @@ the texture mode only, in two calls: the picture and its quote (free), then
   review. Ask in "Ask before changes", Never in "Read only"; settings saved
   before it get Ask only when every other change already asks (Pose
   included), else Never.
-- **Anything that costs L$ always asks and shows the price**, whatever the
-  level: an execute whose total is above L$0 always opens the Ask dialog,
-  which shows the total, the balance before and after, and the files with
-  their price (5 at most, "and N more"). Under Allow, only an L$0 plan runs
-  without a dialog. Nothing spends money without the user's click in the
-  viewer.
+- **The upload budget starts at L$0.** In MCP settings, choose Set budget,
+  enter a remaining amount, review it and confirm. This replaces the amount
+  for the logged-in account and grid on this computer. All profiles and
+  assistants share it across restarts. Set zero to revoke automatic spending.
+  MCP tools cannot set or replenish it.
+- **Allow** runs a paid plan automatically only when the whole quote fits.
+  Otherwise the viewer asks once for that plan, showing the price, files
+  and account balance. Ask always prompts and Never refuses. Plans approved
+  individually spend separately from the automatic allowance.
+- A locked file under `mcp-budgets` records each automatic fee before the
+  viewer sends the upload. A lower receipt or confirmed rejection returns
+  unused funds. An unclear outcome keeps the deduction. A new confirmation
+  invalidates refunds against the old budget. A stale review or a failed
+  write cannot authorize a charge.
 - **Prices**: the account's own (`account_level_benefits`, with the
   economy's single price as the fallback, as the photo window), frozen in
   the plan. An unknown price refuses the preview: never read as free. Just
@@ -85,7 +94,7 @@ bytes in memory until it runs or expires.
   uploader's limit, 30 s on Second Life, 60 s on other grids; no splitting:
   one file is one item), ANIM and BVH (animations). Anything else refuses
   the whole preview with its name (as Folderstorm (C++): nothing is skipped
-  silently); a `.dae` points to the mesh review.
+  silently); a mesh points to the mesh preview.
 - **Textures** are sized as the uploader sizes them: at most
   `max_texture_dimension` (1024 by default, or 2048), powers of two; the
   price follows the area (the large-texture price above 1024 × 1024).
@@ -129,6 +138,42 @@ bytes in memory until it runs or expires.
   (`inventory_set_thumbnail`'s); its outcome is a line of the status.
 - **Revocation**: Upload set to Never, access turned off or a login change
   stops the unsent files; the upload already sent finishes and is recorded.
+
+## Mesh preview and execution
+
+Call `inventory_upload_mesh_preview` with an absolute local `file` path.
+The default inventory destination is Objects. Set `folder_id` or `path`
+to choose another, and `texture_folder_id` for a separate texture folder.
+For example, a preview can use these arguments.
+
+```json
+{
+  "file": "/home/user/chair.glb",
+  "scale": 1.5,
+  "textures": true,
+  "lods": {
+    "medium": {"source": "reliable", "triangles": 800},
+    "low": {"source": "legacy", "error": 0.02},
+    "lowest": {"source": "above"}
+  },
+  "physics": {"source": "cube"},
+  "permissions": {"copy": true, "modify": true, "transfer": false}
+}
+```
+
+Each LOD can use a file or generated geometry. Lower levels can reuse
+the level above. The schema lists physics sources, decomposition settings,
+normals, crease angle, weights, joints, pelvis, texture encoding, model
+limit, timeout, name and description. Omitted permissions use the viewer's
+mesh defaults. Explicit permissions require NextOwner at preview and send.
+
+The viewer reads bounded local files, prepares the mesh on a worker and
+sends the geometry and texture dimensions to the grid for a fee quote.
+The reply includes effective settings, metrics, total and a one-use
+`plan_id`. Change any setting by previewing again. Pass the plan and
+a fresh `client_request_id` to `inventory_upload_execute` within 120 seconds,
+including for L$0. Check `inventory_upload_status` before any retry.
+The grid's upload URL stays private to the network session.
 
 ## Mesh review
 
@@ -176,7 +221,7 @@ the camera tools already return.
 
 `AURORA_DEMO_MCP=uploads`: Ask before changes; the demo writes a small
 folder under `.scratch/` (two textures in a sub-folder, a sound), reads
-`camera_get`, previews the folder, executes it (always asked: it costs the
+`camera_get`, previews the folder, executes it (asked with the default L$0 budget because it costs the
 demo's L$), then logs `inventory_upload_status`.
 `AURORA_DEMO_MCP=camera-get` only logs `camera_get`.
 
@@ -187,7 +232,7 @@ Catalogue (classes, required id, early answer, bound cancel); policy
 files, 32 files, 64 MiB, depth 8, unsupported types, names, hashes, sorted
 order); prices (benefits, large textures, unknown price refused, 2048
 option); plans (expiry, used once, 4 plans and the byte bound, login
-change); execute (always asks above L$0, Allow at L$0 runs, balance,
+change); execute (budget and individual approvals, Allow at L$0 runs, balance,
 higher price stale, folders then files, failure and unknown stop the rest,
 cancel, Never mid-run, receipt states and rows, no asset id, no local path
 in any receipt); snapshot plan (picture to plan, thumbnail needs Edit);
@@ -210,7 +255,7 @@ merges.
 | `protocol.rs`, `protocol/assistant.rs`, `protocol/inventory.rs` | `pub mod`, `all()`, `needs_client_request_id`, `answers_early`, `bound_group` (the cancel); the catalogue count |
 | sidecar `jsonrpc.rs` | `UPLOADS_HINT` |
 | viewer `mcp_bridge/uploads.rs`, `uploads/scan.rs`, `uploads/demo.rs` (new) | plans, the scan and codecs on workers, the run (`Act`s for the app), status, cancel, the snapshot plan, the mesh review's checks, the demo |
-| `mcp_bridge/desk.rs`, `changes.rs`, `studio.rs`, `camera.rs`, `mcp_bridge.rs` | `Work::Upload`, `Work::MeshReview`; the freeze, the always-ask rule, the dialog's lines, the extra Edit class, cancel, clear, close; the studio hands a snapshot's PNG to the plans; `camera::get`; the app's entry points |
+| `mcp_bridge/desk.rs`, `changes.rs`, `studio.rs`, `camera.rs`, `mcp_bridge.rs` | `Work::Upload`, `Work::MeshReview`; the freeze, the budget check, the dialog's lines, the extra Edit class, cancel, clear, close; the studio hands a snapshot's PNG to the plans; `camera::get`; the app's entry points |
 | `app/local_assistant.rs` | the account (prices, balance, sound limit, texture options), the sends, the mesh review |
 | `app.rs` | two `// Folderstorm:` hooks: the assistant's upload answers and folder answers |
 | `imports/files.rs` | `add_mesh_path` (one `// Folderstorm:` door beside #65's `add_folder_path`) |

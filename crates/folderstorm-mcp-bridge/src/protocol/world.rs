@@ -60,22 +60,22 @@ pub const WORLD_TOOLS: &[ToolSpec] = &[
     ),
     read(
         "world_parcel",
-        "The parcel the avatar stands on, as About Land shows it: name, description, owner, area, prims, a few read-only flags (fly, build, scripts, damage, push, voice, sounds). Does not select or edit land. Refused (not_allowed) under RLV @showloc, unless the user owns or manages the parcel.",
+        "The parcel the avatar stands on, as About Land shows it: name, description, whose it is (you, your group, a group or someone else: never a name or an id), area, prims, a few read-only flags (fly, build, scripts, damage, push, voice, sounds). Does not select or edit land. Refused (not_allowed) under RLV @showloc, unless the user owns or manages the parcel.",
         no_arguments,
     ),
     read(
         "world_nearby_avatars",
-        "Avatars the viewer sees around the avatar, nearest first, as the People › Nearby list shows them: name, distance, same region, sitting, friend. Not a region census; a name may still be unknown. Refused (not_allowed) under RLV @shownearby; names hidden by @shownames or @shownametags come anonymous and without an id.",
+        "The avatars the viewer sees around yours, nearest first, as the People › Nearby list counts them: each one as a label numbered for this answer only (Avatar 1 is the nearest), its distance, whether it is in your region and whether it sits. Other residents are never identified to an assistant: no name, no id, no friend mark, no position, and a label does not follow anyone from one answer to the next. Not a region census. Refused (not_allowed) under RLV @shownearby.",
         nearby_schema,
     ),
     read(
         "world_nearby_objects",
-        "Rezzed objects the viewer has loaded around the avatar (whole linksets, not attachments or avatars), nearest first: id, distance, prim count, and the name and owner once the viewer knows them (Area Search loads them). No contents, scripts or asset ids; never fetches anything. Empty does not prove absence.",
+        "Rezzed objects the viewer has loaded around the avatar (whole linksets, not attachments or avatars), nearest first: id, distance, prim count, and the name and whose it is (you, your group, a group or someone else: never who) once the viewer knows them (Area Search loads them). No contents, scripts or asset ids; never fetches anything. Empty does not prove absence.",
         nearby_schema,
     ),
     read(
         "world_audio_sources",
-        "Sounds the viewer heard lately, newest first, as the Sound Explorer lists them: kind (llPlaySound, llLoopSound, llTriggerSound, avatar), owner, whether it still plays, how long ago, distance where it played. The owner is not proof of who made the sound. No sound asset ids; does not play, stop or fetch sounds.",
+        "Sounds the viewer heard lately, newest first, as the Sound Explorer lists them: kind (llPlaySound, llLoopSound, llTriggerSound, avatar), whose it is (you or someone else: never who), whether it still plays, how long ago, distance where it played. No sound asset ids; does not play, stop or fetch sounds.",
         nearby_schema,
     ),
     read(

@@ -237,6 +237,8 @@ pub struct Objects {
     /// Folderstorm: the roots whose owner the building group's reads asked
     /// for (mcp-building.md).
     owner_asks: HashSet<Uuid>,
+    /// Only roots requested by a permission read or a write verification.
+    permissions: HashMap<Uuid, Option<ObjectProps>>,
 }
 
 /// One prim the tools may act on.
@@ -776,12 +778,16 @@ impl Objects {
                     self.owners.clear();
                 }
                 for p in list {
+                    if let Some(props) = self.permissions.get_mut(&p.object_id) {
+                        *props = Some(p.clone());
+                    }
                     if p.full {
                         self.serials.insert(p.object_id, p.inventory_serial);
                     }
                     let followed = self.lists.iter().any(|w| w.object == p.object_id || w.root == p.object_id)
                         || self.owners.contains_key(&p.object_id)
-                        || self.owner_asks.contains(&p.object_id);
+                        || self.owner_asks.contains(&p.object_id)
+                        || self.permissions.contains_key(&p.object_id);
                     if !p.owner_id.is_nil() && followed {
                         self.owners.insert(p.object_id, (p.owner_id, p.name.clone()));
                     }
@@ -1493,6 +1499,24 @@ impl Objects {
             answer["object"] = seen;
         }
         Ok(answer)
+    }
+
+    pub(super) fn request_permissions(&mut self, object: Uuid, handle: u64, local_id: u32) {
+        if self.permissions.len() >= 256 {
+            self.permissions.clear();
+        }
+        self.permissions.insert(object, None);
+        if !self
+            .wants
+            .iter()
+            .any(|want| matches!(want, Want::Properties {object: id, ..} if *id == object))
+        {
+            self.wants.push(Want::Properties { handle, local_id, object });
+        }
+    }
+
+    pub(super) fn permissions(&self, object: Uuid) -> Option<&ObjectProps> {
+        self.permissions.get(&object)?.as_ref()
     }
 
     /// Folderstorm: the prim `object` for the task script tools

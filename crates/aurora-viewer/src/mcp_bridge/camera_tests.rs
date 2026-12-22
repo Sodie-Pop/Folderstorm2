@@ -269,7 +269,7 @@ fn snapshot_arguments_are_checked() {
     assert_eq!(r.source, Source::Window);
     assert_eq!((r.width, r.height, r.max_edge), (None, None, 1024));
     assert_eq!(r.crop, Crop::WHOLE);
-    assert!(!r.interface && !r.huds && !r.save);
+    assert!(!r.huds && !r.save);
     assert_eq!(r.format, Format::Jpeg);
     let r = snapshot(
         json!({"source": "world", "width": 512, "height": 256, "huds": true, "format": "png", "save": true,
@@ -288,7 +288,6 @@ fn snapshot_arguments_are_checked() {
         json!({"width": 512.5}),
         json!({"format": "gif"}),
         json!({"interface": "yes"}),
-        json!({"interface": true, "source": "world"}),
         json!({"crop": {"x": 0.5, "y": 0, "width": 0.6, "height": 1}}),
         json!({"crop": {"x": 0, "y": 0, "width": 0, "height": 1}}),
         json!({"crop": {"x": 0, "y": 0, "width": 1}}),
@@ -367,11 +366,19 @@ fn a_crop_keeps_its_part_and_draws_it_at_the_size_sent() {
 }
 
 #[test]
-fn the_interface_is_drawn_at_the_window_size() {
-    let r = request(json!({"interface": true, "width": 640}));
+fn a_picture_never_shows_the_viewer_s_windows() {
+    // chat, IMs and name tags show other residents' words and names
+    for source in ["window", "world"] {
+        assert_eq!(
+            fails("camera_snapshot", json!({"interface": true, "source": source})),
+            ErrorCode::NotAllowed,
+            "{source}"
+        );
+    }
+    // an older client's `false` is still taken
+    let r = snapshot(json!({"interface": false, "width": 640}));
     let p = picture::plan(&r, (1600, 900), Some((1000, 900)));
-    assert!(p.render.interface && !p.render.huds);
-    assert_eq!(p.render.size, (1600, 900));
+    assert!(!p.render.huds);
     assert_eq!(p.out, (640, 360));
 }
 

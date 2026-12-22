@@ -205,7 +205,8 @@ pub struct Recorder {
 /// verdict on the last submission).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Work {
-    /// The last frame was still running when the driver reset the card.
+    /// The card had stopped finishing its work when the driver reset it:
+    /// the last frame still running, or nothing finished for a while.
     Hang,
     /// The driver found a fault in the work, or after it.
     Fault,
@@ -217,7 +218,7 @@ impl Work {
     pub fn from_verdict(verdict: &str) -> Option<Work> {
         let i = aurora_render::GPU_WORK_VERDICTS.iter().position(|v| *v == verdict)?;
         Some(match i {
-            1 => Work::Hang,
+            1 | 4 => Work::Hang,
             0 | 2 => Work::Fault,
             _ => Work::Undecided,
         })
@@ -225,7 +226,7 @@ impl Work {
 
     fn word(self) -> &'static str {
         match self {
-            Work::Hang => "hang (the last frame was still running)",
+            Work::Hang => "hang (the card had stopped finishing its work)",
             Work::Fault => "fault (an error in, or after, the last frame)",
             Work::Undecided => "undecided (a slow frame that faulted, or a hang)",
         }

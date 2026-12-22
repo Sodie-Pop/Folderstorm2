@@ -21,7 +21,7 @@
 //! inventory need the agent's own item with full rights; a rez from the
 //! inventory needs Copy and never removes the item; next owner rights
 //! follow the Properties window's rules (`actions::next_owner_editable`,
-//! `actions::mutable`), within the base and owner masks, objects left out.
+//! `actions::mutable`), within the base and owner masks, including object items.
 //! No asset id ever leaves: textures are named by kind, revisions are random
 //! ids or salted hashes.
 
@@ -38,8 +38,8 @@ use aurora_net::inventory::InvItem;
 use aurora_prim::te::{BLANK_TEXTURE, DEFAULT_TEXTURE, TRANSPARENT_TEXTURE, TextureFace};
 use folderstorm_mcp_bridge::protocol::CHANGE_WAIT;
 use folderstorm_mcp_bridge::protocol::building::{
-    FACES_MAX, GET_WAIT, HEIGHT_MAX, MATERIAL, NEXT_OWNER_SET, REACH, REVISION_SECONDS, REZ_INVENTORY, REZ_PRIMITIVE, SCALE_MAX, SHAPES,
-    SURFACE, TRANSFORM,
+    FACES_MAX, GET_WAIT, HEIGHT_MAX, MATERIAL, NEXT_OWNER_SET, OBJECT_NEXT_OWNER, REACH, REVISION_SECONDS, REZ_INVENTORY, REZ_PRIMITIVE,
+    SCALE_MAX, SHAPES, SURFACE, TRANSFORM,
 };
 use folderstorm_mcp_bridge::receipts::{self, Late, Tracked};
 use folderstorm_mcp_bridge::server::Pending;
@@ -329,12 +329,14 @@ struct Revision {
     id: String,
     object: Uuid,
     fingerprint: u64,
+    permissions: Option<[u32; 3]>,
     taken: Instant,
     edits: u64,
 }
 
 struct GetWait {
     call: Pending,
+    permissions: bool,
     object: Uuid,
     deadline: Instant,
 }
@@ -342,6 +344,7 @@ struct GetWait {
 /// What the viewer watches for once a change is sent.
 #[derive(Debug, Clone)]
 enum Expect {
+    NextOwner(u32),
     Transform {
         position: Option<Vec3>,
         rotation: Option<Quat>,
@@ -526,6 +529,36 @@ fn asset_item(cx: &Ctx, world: &World, id: Uuid, asset_type: i32, what: &str) ->
     Ok(item.asset_id)
 }
 
+const CMT: u32 = actions::COPY | actions::MODIFY | actions::TRANSFER;
+
+fn next_owner_bits(copy: bool, modify: bool, transfer: bool, allowed: u32) -> Result<u32, ToolError> {
+    if !copy && !transfer {
+        return Err(not_allowed(
+            "a next owner without Copy must keep Transfer (the Properties window's rule): nothing was changed",
+        ));
+    }
+    let wanted = (if copy { actions::COPY } else { 0 })
+        | (if modify { actions::MODIFY } else { 0 })
+        | (if transfer { actions::TRANSFER } else { 0 });
+    if wanted & !allowed != 0 {
+        return Err(not_allowed(
+            "the next owner can only get rights you have yourself on this item (its base and owner permissions)",
+        ));
+    }
+    Ok(wanted)
+}
+
+pub(super) fn next_owner_summary(name: &str, copy: bool, modify: bool, transfer: bool) -> String {
+    aurora_i18n::tr!(
+        "fs-mcp-ask-next-owner",
+        item = name,
+        copy = if copy { "✓" } else { "✗" },
+        modify = if modify { "✓" } else { "✗" },
+        transfer = if transfer { "✓" } else { "✗" }
+    )
+    .to_string()
+}
+
 /// The rights in a mask, for the answers.
 fn rights(mask: u32) -> Value {
     json!({
@@ -545,9 +578,6 @@ fn next_owner_refusal(cx: &Ctx, item: &InvItem) -> Option<&'static str> {
         return Some(
             "the Properties window does not change this item's next owner rights (you may not transfer it, or it is a calling card or a landmark)",
         );
-    }
-    if item.asset_type == AT_OBJECT {
-        return Some("objects are left out for now: change an object's next owner rights in the viewer's Properties window");
     }
     None
 }
@@ -605,29 +635,35 @@ impl Building {
     /// the server's properties arrive.
     pub fn start_get(&mut self, call: Pending, objects: &mut Objects, cx: &Ctx, now: Instant) {
         let start = (|| {
-            let args = known(&call.arguments, &["object_id"])?;
+            let args = known(&call.arguments, &["object_id", "permissions"])?;
             let object = uuid(args, "object_id")?;
-            let world = world(cx)?;
-            Ok::<_, ToolError>((object, world))
+            let permissions = args.contains_key("permissions") && boolean(args, "permissions")?;
+            Ok::<_, ToolError>((object, world(cx)?, permissions))
         })();
-        let (object, world) = match start {
+        let (object, world, permissions) = match start {
             Ok(found) => found,
             Err(e) => return call.answer(Err(e)),
         };
         match objects.prim_or_ask(&cx.objects, world, object) {
             Err(e) => call.answer(Err(e)),
-            Ok(Some(t)) => {
-                let result = self.read(objects, &cx.objects, world, &t, now);
+            Ok(Some(t)) if !permissions => {
+                let result = self.read(objects, &cx.objects, world, &t, now, false);
                 call.answer(result);
             }
-            Ok(None) if self.gets.len() >= GETS_MAX => {
+            Ok(_) if self.gets.len() >= GETS_MAX => {
                 call.answer(Err(err(ErrorCode::Busy, "too many reads are waiting: try again in a moment")));
             }
-            Ok(None) => self.gets.push(GetWait {
-                call,
-                object,
-                deadline: now + GET_WAIT,
-            }),
+            Ok(_) => {
+                if permissions && let Some(o) = world.objects.index_of_uuid(&object).and_then(|i| world.objects.get(i)) {
+                    objects.request_permissions(object, o.key.region, o.key.local_id);
+                }
+                self.gets.push(GetWait {
+                    call,
+                    object,
+                    permissions,
+                    deadline: now + GET_WAIT,
+                });
+            }
         }
     }
 
@@ -639,10 +675,21 @@ impl Building {
         world: &World,
         t: &Target,
         now: Instant,
+        permissions: bool,
     ) -> Result<Value, ToolError> {
         if t.idx != t.root_idx {
             return Err(invalid(format!("give the linkset's root: object_id {}", t.root)));
         }
+        let props = if permissions {
+            Some(
+                objects
+                    .permissions(t.object)
+                    .filter(|p| p.owner_id == world.agent_id)
+                    .ok_or_else(|| not_allowed("the server did not confirm your ownership"))?,
+            )
+        } else {
+            None
+        };
         let id = new_revision_id()?;
         if self.revisions.len() >= REVISIONS_MAX {
             self.revisions.pop_front();
@@ -651,10 +698,17 @@ impl Building {
             id: id.clone(),
             object: t.object,
             fingerprint: fingerprint(world, t.idx),
+            permissions: props.map(|p| [p.base_mask, p.owner_mask, p.next_owner_mask]),
             taken: now,
             edits: self.edits.get(&t.object).copied().unwrap_or(0),
         });
         let mut answer = describe(world, t.idx, &objects.prim_name(scene, t.object));
+        if let Some(p) = props {
+            answer["base"] = rights(p.base_mask);
+            answer["owner"] = rights(p.owner_mask);
+            answer["next_owner"] = rights(p.next_owner_mask);
+            answer["next_owner_editable"] = json!(p.owner_mask & actions::TRANSFER != 0);
+        }
         answer["revision"] = json!(id);
         answer["revision_seconds"] = json!(REVISION_SECONDS);
         Ok(answer)
@@ -668,7 +722,7 @@ impl Building {
         let world = cx.objects.world.ok_or_else(|| err(ErrorCode::NotReady, "not logged in"))?;
         let item = own_item(cx, world, id)?;
         let refusal = next_owner_refusal(cx, item);
-        let name = shown(world, &item.name);
+        let name = shown(world, super::tools::shown_name(cx.inv, item));
         Ok(json!({
             "item_id": item.id,
             "name": name,
@@ -750,6 +804,7 @@ impl Building {
             REZ_PRIMITIVE => self.plan_rez_primitive(args, cx),
             REZ_INVENTORY => self.plan_rez_inventory(args, cx),
             NEXT_OWNER_SET => self.plan_next_owner(args, cx),
+            OBJECT_NEXT_OWNER => self.plan_object_next_owner(args, objects, cx, now),
             _ => Err(err(ErrorCode::UnknownTool, "unknown tool")),
         }
     }
@@ -1105,6 +1160,58 @@ impl Building {
         ))
     }
 
+    fn plan_object_next_owner(&self, args: &Value, objects: &Objects, cx: &Ctx, now: Instant) -> Result<Planned, ToolError> {
+        let args = known(args, &["object_id", "revision", "copy", "modify", "transfer"])?;
+        let world = world(cx)?;
+        let object = uuid(args, "object_id")?;
+        let t = objects.prim(&cx.objects, world, object)?;
+        if t.idx != t.root_idx {
+            return Err(invalid("give the linkset root"));
+        }
+        let revision = text(args, "revision")?;
+        self.check_revision(revision, &t, world, now, true)?;
+        let masks = self.revisions.iter().find(|r| r.id == revision).and_then(|r| r.permissions);
+        let p = objects
+            .permissions(object)
+            .ok_or_else(|| stale("read build_object_get with permissions=true"))?;
+        if masks != Some([p.base_mask, p.owner_mask, p.next_owner_mask]) {
+            return Err(stale("permissions changed or missing: read build_object_get with permissions=true"));
+        }
+        if p.owner_id != world.agent_id || p.owner_mask & actions::TRANSFER == 0 {
+            return Err(not_allowed("you must own the object and have Transfer"));
+        }
+        let (copy, modify, transfer) = (boolean(args, "copy")?, boolean(args, "modify")?, boolean(args, "transfer")?);
+        let wanted = next_owner_bits(copy, modify, transfer, p.base_mask & p.owner_mask)?;
+        let changed = wanted != p.next_owner_mask & CMT;
+        let reply = json!({"object_id":object, "next_owner":rights(wanted), "changed":changed});
+        let summary = next_owner_summary(&label(world, &p.name), copy, modify, transfer);
+        if !changed {
+            return Ok(Planned {
+                work: Work::Nothing,
+                summary,
+                reply,
+                created: None,
+            });
+        }
+        // One ObjectPermissions message with all three NEXT_OWNER blocks.
+        Ok(build_work(
+            Send {
+                tool: OBJECT_NEXT_OWNER,
+                object,
+                command: BuildCmd::SetNewObjectNextOwner {
+                    handle: t.handle,
+                    local_id: t.local_id,
+                    copy,
+                    modify,
+                    transfer,
+                },
+                expect: Expect::NextOwner(wanted),
+            },
+            summary,
+            reply,
+        ))
+    }
+
     fn plan_next_owner(&self, args: &Value, cx: &Ctx) -> Result<Planned, ToolError> {
         let args = known(args, &["item_id", "revision", "copy", "modify", "transfer"])?;
         let id = uuid(args, "item_id")?;
@@ -1124,35 +1231,14 @@ impl Building {
                 "the item's permissions changed since inventory_permissions_get, or the revision is not this item's",
             ));
         }
-        if !copy && !transfer {
-            return Err(not_allowed(
-                "a next owner without Copy must keep Transfer (the Properties window's rule): nothing was changed",
-            ));
-        }
-        let wanted = (if copy { actions::COPY } else { 0 })
-            | (if modify { actions::MODIFY } else { 0 })
-            | (if transfer { actions::TRANSFER } else { 0 });
-        let allowed = item.base_mask & actions::agent_mask(item, world.agent_id);
-        if wanted & !allowed != 0 {
-            return Err(not_allowed(
-                "the next owner can only get rights you have yourself on this item (its base and owner permissions)",
-            ));
-        }
-        let cmt = actions::COPY | actions::MODIFY | actions::TRANSFER;
+        let wanted = next_owner_bits(copy, modify, transfer, item.base_mask & actions::agent_mask(item, world.agent_id))?;
         if item.asset_type == AT_SETTINGS && (wanted ^ item.next_owner_mask) & actions::COPY != 0 {
             return Err(not_allowed("an environment setting's Copy for the next owner cannot change"));
         }
-        let next = (item.next_owner_mask & !cmt) | wanted;
+        let next = (item.next_owner_mask & !CMT) | wanted;
         let reply = json!({"item_id": id, "next_owner": rights(next), "changed": next != item.next_owner_mask});
         let name = shown(world, &item.name);
-        let summary = aurora_i18n::tr!(
-            "fs-mcp-ask-next-owner",
-            item = name.as_str(),
-            copy = if copy { "✓" } else { "✗" },
-            modify = if modify { "✓" } else { "✗" },
-            transfer = if transfer { "✓" } else { "✗" }
-        )
-        .to_string();
+        let summary = next_owner_summary(&name, copy, modify, transfer);
         if next == item.next_owner_mask {
             return Ok(Planned {
                 work: Work::Nothing,
@@ -1163,13 +1249,16 @@ impl Building {
         }
         // the Properties window's own save: only its permissions block, the
         // group and everyone masks as they are
-        let body = llsd_map! {
+        let mut body = llsd_map! {
             "permissions" => llsd_map! {
                 "next_owner_mask" => next as i32,
                 "group_mask" => item.group_mask as i32,
                 "everyone_mask" => item.everyone_mask as i32,
             },
         };
+        let mut edit = crate::ui::inventory::PropertyEdit::from(item);
+        edit.next = next;
+        crate::folderstorm::rez_overrides::add_to_patch(item, &edit, &mut body);
         let change = actions::patch(cx.inv, id, body).map_err(not_allowed)?;
         Ok(Planned {
             work: Work::Inventory(change),
@@ -1184,6 +1273,9 @@ impl Building {
         call.receipt(receipts::Receipt::mark_sent);
         if let BuildCmd::Cap { .. } = send.command {
             self.tags += 1;
+        }
+        if let BuildCmd::SetNewObjectNextOwner { handle, local_id, .. } = send.command {
+            objects.request_permissions(send.object, handle, local_id);
         }
         match &send.expect {
             Expect::Rez { position } => {
@@ -1231,7 +1323,7 @@ impl Building {
                     .is_some_and(|f| wanted.seen(f))
             }
             Expect::Material { face, asset } => pbr(world, idx, *face) == Some(*asset),
-            Expect::Rez { .. } => false,
+            Expect::Rez { .. } | Expect::NextOwner(_) => false,
         }
     }
 
@@ -1245,19 +1337,24 @@ impl Building {
         for wait in std::mem::take(&mut self.gets) {
             match objects.prim_or_ask(&scene, world, wait.object) {
                 Err(e) => wait.call.answer(Err(e)),
-                Ok(Some(t)) => {
-                    let result = self.read(objects, &scene, world, &t, now);
+                Ok(Some(t)) if !wait.permissions || objects.permissions(wait.object).is_some() => {
+                    let result = self.read(objects, &scene, world, &t, now, wait.permissions);
                     wait.call.answer(result);
                 }
-                Ok(None) if now >= wait.deadline => wait.call.answer(Err(err(
+                Ok(_) if now >= wait.deadline => wait.call.answer(Err(err(
                     ErrorCode::Timeout,
                     "the server did not say who owns this object in time: try again",
                 ))),
-                Ok(None) => self.gets.push(wait),
+                Ok(_) => self.gets.push(wait),
             }
         }
         for mut sent in std::mem::take(&mut self.sent) {
-            let visible = Self::seen(world, sent.object, &sent.expect);
+            let visible = match sent.expect {
+                Expect::NextOwner(wanted) => objects
+                    .permissions(sent.object)
+                    .is_some_and(|p| p.owner_id == world.agent_id && p.next_owner_mask & CMT == wanted),
+                _ => Self::seen(world, sent.object, &sent.expect),
+            };
             match sent.call.take() {
                 Some(call) if visible => {
                     let mut reply = sent.reply;

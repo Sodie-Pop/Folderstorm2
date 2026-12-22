@@ -71,12 +71,16 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     cx.keywords(&keys.join(" "));
                     super::folderstorm_search::shortcut(cx, a); // Folderstorm: search keywords
                 }
-                cx.wide().row_with(label, "", &t, |ui, s, st, _| {
-                    for slot in 0..2 {
-                        binding_cell(ui, &p, &s.keybinds, st, a, slot);
-                    }
-                    false
-                });
+                // one link per action: the row shares `keybinds` with the others
+                // Folderstorm: give nested keyboard actions a valid link too.
+                super::folderstorm_search::shortcut_link(cx, a)
+                    .wide()
+                    .row_with(label, "", &t, |ui, s, st, _| {
+                        for slot in 0..2 {
+                            binding_cell(ui, &p, &s.keybinds, st, a, slot);
+                        }
+                        false
+                    });
             }
         });
     }

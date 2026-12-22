@@ -247,11 +247,23 @@ pub struct SleepState {
 }
 
 /// A hibernating viewer's window: what the renderer is made for again.
-#[derive(Debug)]
 pub struct Asleep {
     pub window: std::sync::Arc<winit::window::Window>,
     pub maximized: bool,
     pub since: std::time::Instant,
+    /// The keyboard layout's watch: the connection's, not the window's, so
+    /// it carries over to the new renderer, as a GPU recovery's does.
+    pub layout_watch: Option<crate::keybinds::LayoutWatch>,
+}
+
+impl std::fmt::Debug for Asleep {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Asleep")
+            .field("window", &self.window)
+            .field("maximized", &self.maximized)
+            .field("since", &self.since)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The video memory when Economy's release began, or when it ended.

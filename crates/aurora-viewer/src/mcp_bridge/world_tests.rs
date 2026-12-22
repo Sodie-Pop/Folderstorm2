@@ -203,8 +203,7 @@ fn parcel_gives_about_land_s_summary() {
     assert_eq!(out["description"], "The demo's square");
     assert_eq!(out["area_m2"], 4096);
     assert_eq!(out["prims"], json!({"used": 120, "max": 937}));
-    assert_eq!(out["owner"]["kind"], "resident");
-    assert_eq!(out["owner"]["id"], json!(DEMO_LOUP));
+    assert_eq!(out["owner"], "someone_else");
     assert_eq!(out["flags"]["fly"], true);
     assert_eq!(out["flags"]["build"], false);
     assert_eq!(out["sale_price"], 5000);
@@ -226,31 +225,51 @@ fn showloc_refuses_the_parcel_unless_the_user_owns_it() {
 }
 
 #[test]
-fn shownames_makes_the_parcel_owner_anonymous() {
+fn the_parcel_owner_is_never_named() {
     let (mut world, _) = plaza();
     world.parcel = Some(parcel(DEMO_LOUP));
     let name = wolf_name(&world);
-    restrict(&mut world, "shownames=n");
     let out = ok(&world, "world_parcel", json!({}));
-    assert_eq!(out["owner"]["anonymous"], true);
-    assert!(out["owner"].get("id").is_none());
-    assert!(!out.to_string().contains(&name) && !out.to_string().contains(&DEMO_LOUP.to_string()));
+    assert_eq!(out["owner"], "someone_else");
+    let text = out.to_string();
+    assert!(!text.contains(&name) && !text.contains(&DEMO_LOUP.to_string()), "{text}");
+    // whose it is, not who: the user's own parcel, a group's
+    world.parcel = Some(parcel(DEMO_AGENT));
+    let out = ok(&world, "world_parcel", json!({}));
+    assert_eq!(out["owner"], "you");
+    assert!(!out.to_string().contains(&DEMO_AGENT.to_string()), "not even the user's own id");
+    let group = Uuid::from_u128(0x6409);
+    world.parcel = Some(Arc::new(ParcelInfo {
+        group_id: group,
+        is_group_owned: true,
+        ..(*parcel(group)).clone()
+    }));
+    let out = ok(&world, "world_parcel", json!({}));
+    assert_eq!(out["owner"], "group");
+    assert!(!out.to_string().contains(&group.to_string()));
 }
 
 #[test]
-fn nearby_avatars_list_the_wolf_with_its_distance() {
+fn nearby_avatars_count_the_wolf_without_saying_who_it_is() {
     let (world, _) = plaza();
     let out = ok(&world, "world_nearby_avatars", json!({}));
-    let wolf = row(&out, DEMO_LOUP).expect("Violet Wolf is listed");
-    assert_eq!(wolf["name"], json!(wolf_name(&world)));
+    // the wolf only: never ourselves
+    let rows = out["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), 1);
+    let wolf = &rows[0];
+    assert_eq!(wolf["label"], "Avatar 1");
     assert_eq!(wolf["distance"], 4.7);
     assert_eq!(wolf["same_region"], true);
     assert_eq!(wolf["loaded"], true);
-    assert_eq!(wolf["friend"], false);
-    assert_eq!(wolf["offset"]["east"], 4.0);
-    // never ourselves
-    assert!(row(&out, DEMO_AGENT).is_none());
-    assert_eq!(out["positions_hidden_by_rlv"], false);
+    assert_eq!(wolf["sitting"], false);
+    for key in ["name", "id", "friend", "offset", "anonymous"] {
+        assert!(wolf.get(key).is_none(), "no {key}");
+    }
+    let text = out.to_string();
+    assert!(
+        !text.contains(&wolf_name(&world)) && !text.contains(&DEMO_LOUP.to_string()),
+        "{text}"
+    );
     // outside the radius
     let near = ok(&world, "world_nearby_avatars", json!({"radius": 2}));
     assert_eq!(near["total"], 0);
@@ -267,19 +286,21 @@ fn nearby_avatars_are_bounded_and_nearest_first() {
     assert_eq!(out["total"], 151);
     assert_eq!(out["count"], 100);
     assert_eq!(out["truncated"], true);
-    assert_eq!(out["rows"][0]["id"], json!(DEMO_LOUP), "the nearest first");
-    let distances: Vec<f64> = out["rows"]
-        .as_array()
-        .expect("rows")
-        .iter()
-        .map(|r| r["distance"].as_f64().expect("distance"))
-        .collect();
+    let rows = out["rows"].as_array().expect("rows");
+    assert_eq!(rows[0]["distance"], 4.7, "the nearest first: the wolf");
+    let distances: Vec<f64> = rows.iter().map(|r| r["distance"].as_f64().expect("distance")).collect();
     assert!(distances.windows(2).all(|w| w[0] <= w[1]));
+    // labels numbered in that order, for this answer
+    for (n, r) in rows.iter().enumerate() {
+        assert_eq!(r["label"], json!(format!("Avatar {}", n + 1)));
+    }
+    assert!(!out.to_string().contains(&Uuid::from_u128(0xC0_0000).to_string()), "no ids");
     // a coarse location without its altitude has no distance
     world.coarse.insert(handle, vec![(STRANGER, Vec3::new(133.0, 126.0, 0.0))]);
     let out = ok(&world, "world_nearby_avatars", json!({}));
-    let stranger = row(&out, STRANGER).expect("listed");
-    assert!(stranger["distance"].is_null() && stranger.get("offset").is_none());
+    let rows = out["rows"].as_array().expect("rows");
+    assert!(rows.iter().any(|r| r["distance"].is_null()), "the stranger is listed");
+    assert!(!out.to_string().contains(&STRANGER.to_string()));
 }
 
 #[test]
@@ -290,42 +311,14 @@ fn shownearby_refuses_the_nearby_avatars() {
 }
 
 #[test]
-fn shownames_and_shownametags_make_the_avatars_anonymous() {
-    for restriction in ["shownames=n", "shownametags=n"] {
+fn name_restrictions_change_nothing_as_no_one_is_named() {
+    let (world, _) = plaza();
+    let open = ok(&world, "world_nearby_avatars", json!({}));
+    for restriction in ["shownames=n", "shownametags=n", "showminimap=n"] {
         let (mut world, _) = plaza();
-        let name = wolf_name(&world);
         restrict(&mut world, restriction);
-        let out = ok(&world, "world_nearby_avatars", json!({}));
-        let rows = out["rows"].as_array().expect("rows");
-        assert_eq!(rows.len(), 1, "{restriction}");
-        let wolf = &rows[0];
-        assert_eq!(wolf["anonymous"], true, "{restriction}");
-        assert_eq!(wolf["name"], json!(world.rlva_anonymous(DEMO_LOUP).display_name), "{restriction}");
-        assert!(wolf.get("id").is_none() && wolf.get("friend").is_none(), "{restriction}");
-        let text = out.to_string();
-        assert!(
-            !text.contains(&name) && !text.contains(&DEMO_LOUP.to_string()),
-            "{restriction}: {text}"
-        );
-        // the distance stays, as in the People list
-        assert_eq!(wolf["distance"], 4.7);
+        assert_eq!(ok(&world, "world_nearby_avatars", json!({})), open, "{restriction}");
     }
-    // an exception names the resident again
-    let (mut world, _) = plaza();
-    restrict(&mut world, &format!("shownames=n,shownames:{DEMO_LOUP}=add"));
-    let out = ok(&world, "world_nearby_avatars", json!({}));
-    assert!(row(&out, DEMO_LOUP).is_some());
-}
-
-#[test]
-fn showminimap_hides_where_the_avatars_are() {
-    let (mut world, _) = plaza();
-    restrict(&mut world, "showminimap=n");
-    let out = ok(&world, "world_nearby_avatars", json!({}));
-    assert_eq!(out["positions_hidden_by_rlv"], true);
-    let wolf = row(&out, DEMO_LOUP).expect("listed");
-    assert!(wolf.get("offset").is_none());
-    assert_eq!(wolf["distance"], 4.7);
 }
 
 #[test]
@@ -383,13 +376,23 @@ fn nearby_objects_name_what_the_viewer_already_knows() {
     let r = &out["rows"][0];
     assert_eq!(r["name"], json!(format!("{name}'s bench")));
     assert_eq!(r["description"], "Sit here");
-    assert_eq!(r["owner"]["id"], json!(DEMO_LOUP));
-    // @shownames: the owner and the name in the object's name are hidden
+    // whose it is, never who
+    assert_eq!(r["owner"], "someone_else");
+    assert!(!out.to_string().contains(&DEMO_LOUP.to_string()), "no owner id");
+    let mine: HashMap<Uuid, ObjectProps> = [(
+        id,
+        ObjectProps {
+            owner_id: DEMO_AGENT,
+            ..props[&id].clone()
+        },
+    )]
+    .into();
+    let out = observe_with(&world, "world_nearby_objects", json!({"limit": 1}), &[&mine], None).expect("objects");
+    assert_eq!(out["rows"][0]["owner"], "you");
+    // @shownames: the name in the object's own name is hidden too
     restrict(&mut world, "shownames=n");
     let out = observe_with(&world, "world_nearby_objects", json!({"limit": 1}), &[&props], None).expect("objects");
-    let r = &out["rows"][0];
-    assert_eq!(r["owner"]["anonymous"], true);
-    assert!(r["owner"].get("id").is_none());
+    assert_eq!(out["rows"][0]["owner"], "someone_else");
     let text = out.to_string();
     assert!(!text.contains(&name) && !text.contains(&DEMO_LOUP.to_string()), "{text}");
 }
@@ -437,13 +440,16 @@ fn audio_sources_follow_the_sound_explorer_without_asset_ids() {
         !text.contains(&object.to_string()) && !text.contains(&DEMO_LOUP.to_string()),
         "no ids"
     );
+    // whose sound it is, never who (the Sound Explorer names the owner)
     let name = wolf_name(&world);
-    assert!(text.contains(&name));
+    assert!(!text.contains(&name), "{text}");
+    let owners: Vec<_> = out["rows"].as_array().expect("rows").iter().map(|r| r["owner"].clone()).collect();
+    assert_eq!(owners.iter().filter(|o| **o == json!("someone_else")).count(), 2);
     // unknown owner
-    assert!(out["rows"].as_array().expect("rows").iter().any(|r| r["owner"].is_null()));
+    assert!(owners.iter().any(Value::is_null));
     restrict(&mut world, "shownames=n");
     let out = observe_with(&world, "world_audio_sources", json!({}), NOBODY, Some(&history)).expect("audio");
-    assert!(!out.to_string().contains(&name), "the owner is anonymous, as in the Sound Explorer");
+    assert!(!out.to_string().contains(&name));
     assert_eq!(code(observe(&world, "world_audio_sources", json!({}))), ErrorCode::NotReady);
 }
 

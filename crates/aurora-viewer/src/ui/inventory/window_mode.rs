@@ -173,8 +173,18 @@ pub(super) fn apply(ctx: &egui::Context, floater: &str, open: bool, clicks: Clic
         return;
     };
     let mut mode = prefs.window_modes.get(key);
-    if mode.pinned && open && !widgets::interface_hidden(ctx) && !widgets::floater_minimized(ctx, floater) {
-        widgets::bring_floater_front(ctx, floater);
+    let window = egui::Id::unique(floater);
+    if crate::outside::native(ctx, window) {
+        // a window outside the viewer's is a window of the system: raised at
+        // every frame it took the keyboard back each time, so nothing could
+        // be typed elsewhere (bug report 0000005); pinned, it is kept above
+        // the others by the system instead, without the focus
+        outside_level(ctx, window, mode.pinned && open);
+    } else {
+        ctx.data_mut(|d| d.remove::<bool>(window.with(LEVEL)));
+        if mode.pinned && open && !widgets::interface_hidden(ctx) && !widgets::floater_minimized(ctx, floater) {
+            widgets::bring_floater_front(ctx, floater);
+        }
     }
     if !clicks.pin && !clicks.quiet {
         return;
@@ -182,6 +192,27 @@ pub(super) fn apply(ctx: &egui::Context, floater: &str, open: bool, clicks: Clic
     mode.pinned ^= clicks.pin;
     mode.quiet ^= clicks.quiet;
     prefs.window_modes.set(key, mode);
+}
+
+/// The level asked last of a window outside, by its floater's id.
+const LEVEL: &str = "folderstorm_pin_level";
+
+/// A pinned Inventory window outside the viewer's stays above the other
+/// windows of the system (`WindowLevel::AlwaysOnTop`), as the session
+/// host's pinned windows do; unpinned, it goes back to the normal level.
+/// Asked once per change: the system keeps it.
+fn outside_level(ctx: &egui::Context, window: egui::Id, on_top: bool) {
+    let key = window.with(LEVEL);
+    if ctx.data(|d| d.get_temp::<bool>(key)) == Some(on_top) {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(key, on_top));
+    let level = if on_top {
+        egui::WindowLevel::AlwaysOnTop
+    } else {
+        egui::WindowLevel::Normal
+    };
+    ctx.send_viewport_cmd_to(crate::outside::viewport(window), egui::ViewportCommand::WindowLevel(level));
 }
 
 /// The window shows only its list this frame.

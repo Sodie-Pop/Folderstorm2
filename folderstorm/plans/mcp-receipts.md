@@ -88,8 +88,8 @@ check stays as a fast refusal only.
   frame while it waits (a comparison of levels, cheap); when Allow is
   clicked; and in `local_assistant_run`, just before the send.
 - **Compound classes** (#21's `ToolSpec::also`): any Never refuses; any Ask
-  gives one dialog. A call that always asks (#21's `interface: true`
-  picture) never runs without a dialog, whatever the levels.
+  gives one dialog. A call that always asks (a teleport, for example)
+  never runs without a dialog, whatever the levels.
 - An approval covers that one call. It never changes the saved levels.
 - `Desk::decide` stays idempotent: a second click, or a click after the call
   was refused, does nothing.
@@ -359,7 +359,7 @@ and the answer says so. Preferences' Stop does the same.
 |---|---|---|---|---|
 | Batch preview and execute | optional | yes | with `wait: false` | rows unchanged |
 | History and undo (FEATURES 2.5) | optional | an undo plan | with `wait: false` | only `done` rows; the entry still in its recorded after-state |
-| File uploads (preview, execute, status, cancel) | required | yes: files, hashes, per-file price, 120 s | yes: sequential files, cancel stops the unsent ones | price not higher; a positive price always asks; file bytes unchanged |
+| File uploads (preview, execute, status, cancel) | required | yes: files, hashes, per-file price, 120 s | yes: sequential files, cancel stops the unsent ones | price not higher; a positive price needs a confirmed allowance or approval; file bytes unchanged |
 | Navigation (move, teleport, stop) | required for teleport | – | yes | same region; manual input takes over; a teleport is never sent twice |
 | Object dialogs (reply) | required | – | – | the dialog still open, same object and channel; never payment, permission, teleport or inventory offers |
 | Task scripts (save, compile) | required | a source snapshot (hash) | yes: save, then compile, two outcomes | source unchanged; the script still in the prim |

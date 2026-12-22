@@ -1,3 +1,31 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Second Life viewer and Firestorm sources (indra/):
+//   newview/llagentwearables.cpp, newview/llagentwearables.h,
+//   newview/llappearancemgr.cpp, newview/llappearancemgr.h,
+//   newview/llcofwearables.cpp, newview/llcofwearables.h,
+//   newview/llinventoryfunctions.cpp, newview/lloutfitgallery.cpp,
+//   newview/lloutfitgallery.h, newview/lloutfitslist.cpp,
+//   newview/lloutfitslist.h, newview/llpaneloutfitedit.cpp,
+//   newview/llpaneloutfitedit.h, newview/llpaneloutfitsinventory.cpp,
+//   newview/llpaneloutfitsinventory.h, newview/llpanelwearing.cpp,
+//   newview/llpanelwearing.h, newview/llselectmgr.cpp, newview/llselectmgr.h,
+//   newview/llsidepanelappearance.cpp, newview/llsidepanelappearance.h,
+//   llui/lltabcontainer.cpp, llui/lltabcontainer.h,
+//   newview/llwearableitemslist.cpp, newview/llwearableitemslist.h
+//     Copyright (C) 2010-2015, Linden Research, Inc.
+//     originally LGPL 2.1 only
+//   newview/rlvactions.cpp, newview/rlvactions.h
+//     Copyright (c) 2009-2020, Kitty Barnett
+//     originally LGPL 2.1
+//   newview/rlvhandler.cpp
+//     Copyright (c) 2009-2018, Kitty Barnett
+//     originally LGPL 2.1
+// Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
+// Project, Inc. Translated to Rust and modified by the Aurora Viewer
+// contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
+// is distributed here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! Appearance floater, following LLSidepanelAppearance, LLPanelOutfitsInventory,
 //! LLOutfitGallery and LLPanelOutfitEdit (Firestorm indra/newview, LGPL 2.1).
 
@@ -26,6 +54,7 @@ pub(crate) mod portrait;
 pub(crate) mod previous_look; // Folderstorm: Restore previous look
 mod selection;
 mod showcase;
+mod stamp;
 pub(crate) mod wearable_favorites;
 pub use clipboard::{PasteTo, Request as ClipboardRequest};
 
@@ -45,7 +74,7 @@ pub struct AppearanceUi {
     pictures_read: Option<Uuid>,
     /// The pictures found inside the outfits that have no thumbnail
     /// (`outfit_picture`), and the inventory generation they were found at.
-    fallback_pictures: (u64, HashMap<Uuid, Uuid>),
+    fallback_pictures: (u64, HashMap<Uuid, (Option<u64>, Uuid)>),
     pub(crate) json: json::State,
     pub tab: usize,
     pub fill_previews: bool,
@@ -128,12 +157,15 @@ pub struct AppearanceUi {
     /// The heights of the rows last drawn, for those left out.
     rows: RowHeights,
     selection_info: Option<SelectionInfo>,
+    /// When the outfits and the Current Outfit changed, for the caches
+    /// above (`stamp.rs`).
+    stamps: stamp::Stamps,
     /// The Favorite Wearables window, which shares the rows and their menu.
     pub(crate) wearable_favorites: wearable_favorites::State,
 }
 
 struct SelectionInfo {
-    generation: u64,
+    stamp: u64,
     ids: Vec<Uuid>,
     items: usize,
     ready: bool,
@@ -172,21 +204,18 @@ impl RowHeights {
 }
 
 /// The folders `prepare` keeps loaded, and per folder the link targets it
-/// found missing with the folder's version and item count at the time.
+/// found missing, with when the folder last changed (`Stamps::folder`).
 struct Prepared {
-    generation: u64,
+    stamp: (u64, u64),
     filtering_contents: bool,
-    /// The inventory's item count: when items go away, an original once
-    /// there may be missing in a folder that did not change.
-    items: usize,
     folders: Vec<Uuid>,
-    missing: HashMap<Uuid, ((i32, usize), Vec<Uuid>)>,
+    missing: HashMap<Uuid, ((Option<u64>, Option<u64>), Vec<Uuid>)>,
 }
 
 /// The groups and outfits of My Outfits that match the filter, in display
 /// order, without what closed groups hide.
 struct Shown {
-    generation: u64,
+    stamp: u64,
     search: String,
     sort: crate::world::outfit_folders::Sort,
     closed: u64,
@@ -398,8 +427,10 @@ impl AppearanceUi {
     }
 
     fn selection_info(&mut self, inv: &crate::world::inventory::Inventory, ids: Vec<Uuid>) -> (usize, bool) {
+        self.stamps.update(inv);
+        let stamp = self.stamps.outfits();
         if let Some(info) = &self.selection_info
-            && info.generation == inv.generation
+            && info.stamp == stamp
             && info.ids == ids
         {
             return (info.items, info.ready);
@@ -424,7 +455,7 @@ impl AppearanceUi {
         let count = items.len();
         ready &= !skipped || count > 0;
         self.selection_info = Some(SelectionInfo {
-            generation: inv.generation,
+            stamp,
             ids,
             items: count,
             ready,
@@ -487,7 +518,9 @@ impl AppearanceUi {
     ) -> Vec<aurora_net::NetCommand> {
         let filtering_contents = self.tab < 2 && !self.search.trim().is_empty();
         let scope_changed = self.prepared.as_ref().is_none_or(|p| p.filtering_contents != filtering_contents);
-        let changed = scope_changed || self.prepared.as_ref().is_none_or(|p| p.generation != inv.generation);
+        self.stamps.update(inv);
+        let stamp = self.stamps.all();
+        let changed = scope_changed || self.prepared.as_ref().is_none_or(|p| p.stamp != stamp);
         if changed {
             let folders = model::prepare_folders(inv);
             let mut nested = HashSet::new();
@@ -514,25 +547,21 @@ impl AppearanceUi {
                     }
                 }
             }
-            let mut known = self
-                .prepared
-                .take()
-                .filter(|p| inv.items.len() >= p.items)
-                .map(|p| p.missing)
-                .unwrap_or_default();
+            // a folder whose links and their originals did not change keeps
+            // its targets: wearing one item no longer walks every outfit
+            let mut known = self.prepared.take().map(|p| p.missing).unwrap_or_default();
             let mut missing = HashMap::with_capacity(folders.len() + nested.len());
             for id in folders.iter().chain(&nested) {
-                let key = inv.folders.get(id).map_or((0, 0), |f| (f.info.version, f.items.len()));
+                let key = self.stamps.folder(*id);
                 let targets = match known.remove(id) {
-                    Some((was, targets)) if was == key => targets,
+                    Some((was, targets)) if was == key && key != (None, None) => targets,
                     _ => model::missing_targets(inv, *id).collect(),
                 };
                 missing.insert(*id, (key, targets));
             }
             self.prepared = Some(Prepared {
-                generation: inv.generation,
+                stamp,
                 filtering_contents,
-                items: inv.items.len(),
                 folders,
                 missing,
             });
@@ -578,8 +607,10 @@ impl AppearanceUi {
         // the gallery shows a group's section before its subgroups'
         let order = if self.tab == 0 { Order::Gallery } else { Order::List };
         let showcase = self.showcase && self.tab == 0;
+        self.stamps.update(inv);
+        let stamp = self.stamps.outfits();
         let fresh = self.shown.as_ref().is_some_and(|shown| {
-            shown.generation == inv.generation
+            shown.stamp == stamp
                 && shown.search == self.search
                 && shown.sort == self.sort
                 && shown.closed == self.closed_version
@@ -603,7 +634,7 @@ impl AppearanceUi {
             let outfits: Vec<_> = entries.iter().filter(|e| !e.group).map(|e| e.id).collect();
             self.outfit_selection.retain(&outfits);
             self.shown = Some(Shown {
-                generation: inv.generation,
+                stamp,
                 search: self.search.clone(),
                 sort: self.sort,
                 closed: self.closed_version,
@@ -684,12 +715,24 @@ impl AppearanceUi {
         if !folder.info.thumbnail.is_nil() {
             return folder.info.thumbnail;
         }
-        let (generation, found) = &mut self.fallback_pictures;
-        if *generation != inv.generation {
-            *generation = inv.generation;
+        self.stamps.update(inv);
+        let stamp = self.stamps.outfits();
+        let (seen, found) = &mut self.fallback_pictures;
+        if *seen != stamp {
+            *seen = stamp;
             found.clear();
         }
-        *found.entry(outfit).or_insert_with(|| model::outfit_image(inv, outfit))
+        // an outfit outside My Outfits is not followed by the stamps: it is
+        // walked again at every change of the inventory
+        let key = (self.stamps.folder(outfit) == (None, None)).then_some(inv.generation);
+        match found.get(&outfit) {
+            Some((was, picture)) if *was == key => *picture,
+            _ => {
+                let picture = model::outfit_image(inv, outfit);
+                found.insert(outfit, (key, picture));
+                picture
+            }
+        }
     }
 
     pub fn refresh(&mut self, inv: &mut crate::world::inventory::Inventory) {
@@ -1245,7 +1288,7 @@ fn outfit_list(
         // an outfit of a group stands below its header; every outfit row is
         // one child `Ui`, the one automatic id `skip_row` leaves
         let mut room = ui.available_rect_before_wrap();
-        room.min.x += entry.depth as f32 * ui.spacing().indent;
+        room.min.x += folders::indent(entry.depth, ui.spacing().indent, room.width());
         let open = ui
             .scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
                 let is_current = current == Some(*id);
@@ -2338,7 +2381,7 @@ fn save_in(ui: &mut egui::Ui, inv: &crate::world::inventory::Inventory, st: &mut
             .selected_text(chosen.map(|(id, depth)| name(id, depth)).unwrap_or_default())
             .show_ui(ui, |ui| {
                 for (id, depth) in &targets {
-                    let label = format!("{}{}", "   ".repeat(*depth), name(*id, *depth));
+                    let label = format!("{}{}", folders::menu_indent(*depth), name(*id, *depth));
                     if ui.selectable_label(chosen.is_some_and(|(c, _)| c == *id), label).clicked() {
                         st.save_in = Some(*id);
                     }
@@ -4556,6 +4599,30 @@ mod tests {
         assert!(inv.take_item_retry(&unrelated));
     }
 
+    /// A read that fails again changes no folder and no record: the open
+    /// view still takes the retry each failure leaves, up to the last try.
+    #[test]
+    fn an_open_view_asks_again_after_each_failed_read() {
+        let mut world = wardrobe(0);
+        let agent = world.agent_id;
+        let inv = &mut world.inventory;
+        let target = Uuid::from_u128(723);
+        assert!(inv.items.remove(&target).is_some());
+        let mut st = AppearanceUi::default();
+        assert!(fetched(&st.prepare(inv, agent, &HashSet::new())).contains(&target));
+        for attempt in 1..crate::world::inventory::ITEM_FETCH_ATTEMPTS {
+            inv.items_failed(&[target]);
+            assert!(
+                fetched(&st.prepare(inv, agent, &HashSet::new())).contains(&target),
+                "asked again after failure {attempt}"
+            );
+        }
+        // the last try failed: unreadable until the next round
+        inv.items_failed(&[target]);
+        assert!(inv.read_exhausted(&target));
+        assert!(!fetched(&st.prepare(inv, agent, &HashSet::new())).contains(&target));
+    }
+
     #[test]
     fn the_outfit_list_is_built_again_only_when_its_inputs_change() {
         let mut world = wardrobe(30);
@@ -5354,6 +5421,61 @@ mod tests {
             matches!(actions.as_slice(), [Action::ShowOriginal(id)] if *id == target),
             "{actions:?}"
         );
+    }
+
+    /// RlvBehaviourToggleHandler<RLV_BHVR_SHOWINV>::onCommandToggle
+    /// (indra/newview/rlvhandler.cpp) disables the "My Outfits" tab button
+    /// alone: a click on the gallery tab opens the gallery, and a click on the
+    /// list tab changes nothing. The tab is read on the click's own frame:
+    /// the next `draw` would put a wrongly opened list back
+    /// (`follow_showinv`), and the test would pass either way. Once the
+    /// restriction is lifted, the same click opens the list.
+    #[test]
+    fn rlva_showinv_gallery_tab_is_clickable_and_outfits_tab_is_not() {
+        let ctx = egui::Context::default();
+        crate::theme::Theme::default().apply(&ctx, 1.0);
+        let _icons = icons::Icons::load(&ctx, None);
+        let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
+        world.rlva.configure(true);
+        let command = aurora_net::ChatMessage {
+            from_name: String::new(),
+            source_id: Uuid::from_u128(9000),
+            owner_id: Uuid::from_u128(1),
+            source_type: aurora_net::ChatSourceType::Object,
+            chat_type: aurora_net::ChatType::OwnerSay,
+            region: None,
+            position: glam::Vec3::ZERO,
+            message: "@showinv=n".into(),
+        };
+        assert!(world.rlva.receive(&command));
+        let mut st = AppearanceUi::default();
+        st.open(2, false);
+        for _ in 0..5 {
+            draw(&ctx, &mut world, &mut st, None);
+        }
+        let gallery = aurora_i18n::tr!("ui-appearance-outfit-gallery");
+        let list = aurora_i18n::tr!("ui-appearance-outfits");
+        let pos = label_position(&ctx, &mut world, &mut st, gallery);
+        modified_click(&ctx, &mut world, &mut st, pos, egui::Modifiers::NONE, egui::PointerButton::Primary);
+        assert_eq!(st.tab, 0, "the gallery tab opens under @showinv");
+        for _ in 0..4 {
+            draw(&ctx, &mut world, &mut st, None);
+        }
+        let pos = label_position(&ctx, &mut world, &mut st, list);
+        modified_click(&ctx, &mut world, &mut st, pos, egui::Modifiers::NONE, egui::PointerButton::Primary);
+        assert_eq!(st.tab, 0, "the list tab refuses the click under @showinv");
+        let clear = aurora_net::ChatMessage {
+            message: "@clear".into(),
+            ..command
+        };
+        assert!(world.rlva.receive(&clear));
+        for _ in 0..4 {
+            draw(&ctx, &mut world, &mut st, None);
+        }
+        let pos = label_position(&ctx, &mut world, &mut st, list);
+        modified_click(&ctx, &mut world, &mut st, pos, egui::Modifiers::NONE, egui::PointerButton::Primary);
+        assert_eq!(st.tab, 1, "the same click opens the list once @showinv is lifted");
     }
 
     #[test]

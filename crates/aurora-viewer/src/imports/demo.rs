@@ -5,7 +5,8 @@ use super::*;
 use std::path::Path;
 
 const BVH: &[u8] = b"HIERARCHY ROOT hip { OFFSET 0 0 0 CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation End Site { OFFSET 0 1 0 } } MOTION Frames: 6 Frame Time: 0.5 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 15 0 0 0 0 0 -15 0 0 0 0 0 15 0 0 0 0 0 0 0 0";
-pub(super) const DAE: &str = r##"<COLLADA><asset><unit meter="1"/><up_axis>Z_UP</up_axis></asset>
+// Folderstorm: the offline MCP quote test uses this same fixture.
+pub(crate) const DAE: &str = r##"<COLLADA><asset><unit meter="1"/><up_axis>Z_UP</up_axis></asset>
 <library_geometries><geometry id="cube" name="Cube"><mesh>
 <source id="positions"><float_array count="24">-0.5 -0.5 -0.5 0.5 -0.5 -0.5 0.5 0.5 -0.5 -0.5 0.5 -0.5 -0.5 -0.5 0.5 0.5 -0.5 0.5 0.5 0.5 0.5 -0.5 0.5 0.5</float_array><technique_common><accessor count="8" stride="3"/></technique_common></source>
 <vertices id="vertices"><input semantic="POSITION" source="#positions"/></vertices>
@@ -93,8 +94,7 @@ pub(super) fn fixtures(root: &Path) -> Result<(), String> {
         "tail-preview.anim",
         &aurora_assets::import_animation::encode(&tail_animation()).map_err(|e| e.to_string())?,
     )?;
-    let skeleton =
-        aurora_assets::Skeleton::parse(include_bytes!("../../assets/character/avatar_skeleton.xml")).map_err(|e| e.to_string())?;
+    let skeleton = aurora_assets::Skeleton::parse(crate::scene::avatar::AvatarLibrary::skeleton_xml()).map_err(|e| e.to_string())?;
     let animation = aurora_assets::import_animation::parse_bvh(BVH, &skeleton).map_err(|e| e.to_string())?;
     write(
         "animation-demo.anim",
@@ -152,7 +152,13 @@ pub fn start(imports: &mut Imports, jobs: &crate::scene::jobs::Jobs, ctx: &egui:
     imports.open = true;
     imports.demo_mode = mode.clone();
     imports.choice = match mode.as_str() {
-        "texture" | "texture-free" | "destination" => Choice::Texture,
+        "texture"
+        | "texture-free"
+        | "destination"
+        | "quick-texture"
+        | "quick-texture-free"
+        | "quick-texture-preview"
+        | "quick-texture-preview-free" => Choice::Texture,
         "material"
         | "material-cube"
         | "material-aurora"
@@ -226,6 +232,12 @@ pub fn start(imports: &mut Imports, jobs: &crate::scene::jobs::Jobs, ctx: &egui:
     let prefs = imports.load_preferences.clone();
     let request = Uuid::new_v4();
     imports.pending_files = Some(request);
+    // the toolbar's Import textures: its preview over the world, no window
+    let quick = mode.starts_with("quick-");
+    if quick {
+        imports.open = false;
+        imports.start_quick(choice, request);
+    }
     let tx = imports.tx.clone();
     let wake = ctx.clone();
     jobs.execute(move || {
@@ -251,6 +263,7 @@ pub fn start(imports: &mut Imports, jobs: &crate::scene::jobs::Jobs, ctx: &egui:
                         ("material-demo.gltf", Choice::Local),
                         ("mesh-demo.dae", Choice::Local),
                     ],
+                    Choice::Texture if quick => &[("texture-demo.png", Choice::Texture), ("texture-demo.png", Choice::Texture)],
                     Choice::Texture => &[("texture-demo.png", Choice::Texture)],
                     Choice::Material => &[("material-demo.gltf", Choice::Material)],
                     Choice::Mesh if mode == "mesh-multiple" => &[("mesh-multiple.dae", Choice::Mesh)],

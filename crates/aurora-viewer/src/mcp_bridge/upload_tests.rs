@@ -2,7 +2,7 @@
 //! (folderstorm/plans/mcp-uploads.md): the local paths and the scan
 //! (absolute, no links, supported types only, bounds, hashes, name order),
 //! prices and plans (expiry, used once, the bounds, a login change), the
-//! execute (always asks above L$0, Allow at L$0, the balance, a higher
+//! execute (asks above the budget, Allow at L$0, the balance, a higher
 //! price, folders then files, failures and unclear answers stopping the
 //! rest, cancel, Never mid-run, the receipt), the snapshot plan, the mesh
 //! review, `camera_get`, no asset id or local path in any answer, and end
@@ -17,7 +17,7 @@ use super::uploads::{self, Account, Act};
 use crate::world::inventory::{Inventory, actions};
 use aurora_net::inventory::InvItem;
 use aurora_net::inventory::upload::{self, Prices};
-use folderstorm_mcp_bridge::protocol::uploads::{CANCEL, EXECUTE, MESH_REVIEW, PREVIEW, SNAPSHOT, STATUS};
+use folderstorm_mcp_bridge::protocol::uploads::{CANCEL, EXECUTE, MESH_PREVIEW, MESH_REVIEW, PREVIEW, SNAPSHOT, STATUS};
 use folderstorm_mcp_bridge::server::Pending;
 use folderstorm_mcp_bridge::{Class, ErrorCode, Level, Permissions, Preset, ToolError};
 use serde_json::{Value, json};
@@ -173,6 +173,7 @@ fn drive(
         desk.tick_uploads(&ctx(inv), now);
         for act in desk.uploads().take_acts() {
             match act {
+                Act::QuoteMesh { .. } | Act::UploadMesh { .. } | Act::DiscardMesh(_) => panic!("unexpected mesh"),
                 Act::Folder { request, change } => {
                     let reply = actions::demo_mutate(inv, AGENT, change);
                     desk.uploads().folder_result(request, reply, inv);
@@ -246,7 +247,11 @@ fn a_folder_is_read_in_name_order_hashed_and_decoded() {
     assert_eq!(scanned.files[1].size, (64, 64));
     // what is uploaded is encoded from the bytes read then
     for file in &scanned.files {
-        assert!(!scan::encode(&file.source, rules().texture_options()).expect("encoded").is_empty());
+        assert!(
+            !scan::encode(file.source.as_ref().expect("decoded"), rules().texture_options())
+                .expect("encoded")
+                .is_empty()
+        );
     }
 }
 
@@ -260,7 +265,7 @@ fn unsupported_long_deep_or_too_many_files_refuse_the_whole_preview() {
     let dae = dir.path().join("chair.dae");
     std::fs::write(&dae, b"<COLLADA/>").expect("write");
     let e = scan::run(Input::Files(vec![dae]), &rules()).err().expect("a Collada file");
-    assert!(e.contains("inventory_upload_mesh_review"), "{e}");
+    assert!(e.contains("inventory_upload_mesh_preview"), "{e}");
     let short = Rules { sound_limit: 0, ..rules() };
     let e = scan::run(Input::Files(vec![folder.join("Chime.wav")]), &short)
         .err()
@@ -362,7 +367,60 @@ fn plans_expire_are_bounded_and_end_with_the_login() {
 // --- the execute ---
 
 #[test]
-fn a_paid_upload_always_asks_with_its_price_then_runs_folders_then_files() {
+fn budget_follows_the_receipt_across_assistants_and_asks_on_exhaustion() {
+    let (dir, folder) = fixtures();
+    let mut inv = demo_inventory();
+    let store = uploads::budget::Budget::test(dir.path());
+    store.confirm(Default::default(), 20).unwrap();
+    for (i, server, remaining) in [(0, Server::Refuse, 20), (1, Server::Accept, 10), (2, Server::Lose, 0)] {
+        let mut desk = desk_with(allow_all(), account(10, Some(500)));
+        desk.uploads().budget = Some(store.clone());
+        let preview = preview(&mut desk, &inv, chime(&folder)).unwrap();
+        assert_eq!(preview["execution"], "allow");
+        let (c, answer) = call(
+            EXECUTE,
+            json!({"plan_id":preview["plan_id"],"client_request_id":format!("budget-{i}")}),
+            false,
+        );
+        desk.take(c, &ctx(&inv), Instant::now());
+        assert!(desk.question(Instant::now()).is_none());
+        let done = drive(&mut desk, &mut inv, &answer, &|_| server, None).unwrap();
+        assert_eq!(done.is_ok(), server == Server::Accept);
+        assert_eq!(store.read().unwrap().remaining, remaining);
+    }
+    let mut desk = desk_with(allow_all(), account(10, Some(500)));
+    desk.uploads().budget = Some(store);
+    let id = plan_id(&mut desk, &inv, chime(&folder));
+    let (c, _answer) = call(EXECUTE, json!({"plan_id":id,"client_request_id":"exhausted"}), false);
+    desk.take(c, &ctx(&inv), Instant::now());
+    assert!(desk.question(Instant::now()).is_some());
+}
+
+#[test]
+fn an_allowance_never_overrides_ask_or_partially_funds_an_approved_batch() {
+    let (dir, folder) = fixtures();
+    let mut inv = demo_inventory();
+    let store = uploads::budget::Budget::test(dir.path());
+    store.confirm(Default::default(), 20).unwrap();
+    for (level, files, price) in [(Level::Ask, chime(&folder), 10), (Level::Allow, whole(&folder), 30)] {
+        let mut permissions = allow_all();
+        permissions.set(Class::Upload, level);
+        let mut desk = desk_with(permissions, account(10, Some(500)));
+        desk.uploads().budget = Some(store.clone());
+        let plan = preview(&mut desk, &inv, files).unwrap();
+        assert_eq!(plan["execution"], "ask");
+        let (c, answer) = call(EXECUTE, json!({"plan_id":plan["plan_id"],"client_request_id":"manual"}), false);
+        desk.take(c, &ctx(&inv), Instant::now());
+        let question = desk.question(Instant::now()).expect("manual approval required");
+        desk.decide(question.number, true);
+        let receipt = drive(&mut desk, &mut inv, &answer, &|_| Server::Accept, None).unwrap().unwrap();
+        assert_eq!(receipt["spent"], price);
+        assert_eq!(store.read().unwrap().remaining, 20);
+    }
+}
+
+#[test]
+fn a_paid_upload_without_a_budget_asks_with_its_price_then_runs_folders_then_files() {
     let (_dir, folder) = fixtures();
     let mut inv = demo_inventory();
     let mut desk = desk_with(allow_all(), account(10, Some(500)));
@@ -569,7 +627,7 @@ fn a_snapshot_becomes_a_texture_plan_and_its_picture_needs_edit() {
     let Work::Snapshot(request) = planned.work else {
         panic!("a picture")
     };
-    assert!(!request.interface && !request.save);
+    assert!(!request.save);
     assert_eq!(request.format, super::picture::Format::Png);
     let mut png = Vec::new();
     image::RgbImage::from_pixel(256, 256, image::Rgb([9, 9, 9]))
@@ -615,6 +673,87 @@ fn a_snapshot_becomes_a_texture_plan_and_its_picture_needs_edit() {
     );
     let (c, _) = call(SNAPSHOT, json!({"interface": true}), false);
     assert!(desk.uploads().snapshot_plan(&c, &ctx(&inv)).is_err(), "never the interface");
+}
+
+#[test]
+fn mesh_settings_reach_the_quote_and_only_the_quoted_offer_can_execute() {
+    let inv = demo_inventory();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("cube.dae");
+    std::fs::write(&file, crate::imports::demo::DAE).unwrap();
+    let mut desk = desk_with(allow_all(), account(10, Some(500)));
+    let args = json!({
+        "file": file, "folder_id": DEMO_FOLDER, "scale": 2.0,
+        "lods": {"medium": {"source": "above"}, "low": {"source": "reliable", "triangles": 6}},
+        "physics": {"source": "cube"},
+        "timeout_secs": 300,
+        "permissions": {"copy": true, "modify": true, "transfer": false}
+    });
+    let now = Instant::now();
+    let (c, answer) = call(MESH_PREVIEW, args, false);
+    desk.take(c, &ctx(&inv), now);
+    let job = desk.tick(&IDLE, now).pop().expect("preview runs");
+    let Work::MeshPreview(input) = desk.upload_plan(&job, &ctx(&inv)).unwrap().work else {
+        panic!("preview")
+    };
+    desk.uploads().start_mesh(job, *input, Default::default());
+    let token = Uuid::new_v4();
+    let plan = loop {
+        desk.tick_uploads(&ctx(&inv), Instant::now());
+        for act in desk.uploads().take_acts() {
+            let Act::QuoteMesh { request, upload } = act else {
+                panic!("only a quote")
+            };
+            upload.validate().expect("valid mesh");
+            assert_eq!(upload.name, "cube");
+            assert_eq!(upload.timeout_secs, 300);
+            let quote = aurora_net::inventory::mesh_upload::Quote {
+                token,
+                cost: 0,
+                data: aurora_llsd::Llsd::new_map(),
+            };
+            assert!(desk.uploads().mesh_quoted(request, &Ok(quote)));
+        }
+        if let Ok(reply) = answer.try_recv() {
+            break reply.unwrap();
+        }
+        assert!(now.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    assert_eq!(plan["total"], 0);
+    assert_eq!(plan["mesh"]["options"]["scale"], 2.0);
+    assert_eq!(plan["mesh"]["physics_source"], "cube");
+    assert!(!plan.to_string().contains(&token.to_string()));
+    std::fs::remove_file(file).unwrap();
+    let (c, answer) = call(EXECUTE, json!({"plan_id":plan["plan_id"],"client_request_id":"mesh-one"}), false);
+    let now = Instant::now();
+    desk.take(c, &ctx(&inv), now);
+    assert!(desk.question(now).is_none());
+    let run = desk.tick(&IDLE, now).pop().expect("free mesh runs");
+    desk.upload_start(run, now);
+    desk.tick_uploads(&ctx(&inv), now);
+    let Act::UploadMesh {
+        request,
+        token: sent,
+        demo,
+    } = desk.uploads().take_acts().pop().expect("send")
+    else {
+        panic!("mesh")
+    };
+    assert_eq!(sent, token);
+    assert_eq!(demo.permissions.next_owner & actions::TRANSFER, 0);
+    desk.uploads().uploaded(request, Ok(receipt_for(&demo)));
+    desk.tick_uploads(&ctx(&inv), now);
+    assert_eq!(answer.try_recv().unwrap().unwrap()["done"], true);
+    assert!(
+        at_once(
+            &mut desk,
+            &inv,
+            EXECUTE,
+            json!({"plan_id":plan["plan_id"],"client_request_id":"mesh-two"})
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -741,6 +880,7 @@ fn an_assistant_previews_and_uploads_a_folder_end_to_end() {
         desk.tick_uploads(&ctx(&inv), now);
         for act in desk.uploads().take_acts() {
             match act {
+                Act::QuoteMesh { .. } | Act::UploadMesh { .. } | Act::DiscardMesh(_) => panic!("unexpected mesh"),
                 Act::Folder { request, change } => {
                     let reply = actions::demo_mutate(&mut inv, AGENT, change);
                     desk.uploads().folder_result(request, reply, &mut inv);

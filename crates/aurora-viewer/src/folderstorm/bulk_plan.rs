@@ -1,3 +1,13 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Folderstorm (C++) sources, a fork of Firestorm (indra/, doc/):
+//   newview/fsfloaterinventorybulk.cpp
+//     Copyright (C) Folderstorm contributors
+//     originally LGPL 2.1
+// Translated to Rust and modified for this fork of Aurora Viewer from
+// November 2026 on (dates in the Git history). LGPL 2.1 code is distributed
+// here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! Folderstorm: the planner of a bulk rename or move of 1 to 50 inventory
 //! entries, shared by the inventory's "Review bulk changes…" window
 //! (`ui/inventory/bulk_review.rs`) and the local assistant's batch plans

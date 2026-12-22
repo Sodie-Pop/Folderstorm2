@@ -1,3 +1,14 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Second Life viewer and Firestorm sources (indra/):
+//   llprimitive/llmodel.cpp, llprimitive/llmodel.h
+//     Copyright (C) 2010, Linden Research, Inc.
+//     originally LGPL 2.1 only
+// Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
+// Project, Inc. Translated to Rust and modified by the Aurora Viewer
+// contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
+// is distributed here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! Isolated avatar hint geometry. Shared compressed assets are decoded once
 //! per snapshot off the frame thread, then visible min/max hints are morphed
 //! on workers. The existing GPU preview pass draws without a readback.
@@ -379,7 +390,7 @@ impl Rigid {
 impl Snapshot {
     pub fn model(&self, avatars: &AvatarLibrary, values: &[u8], params: &BTreeMap<i32, f32>, group: usize, elevation: f32) -> Arc<Model> {
         let weights = avatars.shape_params.weights_with(values, params);
-        let mut shape = avatars.shape_params.shape_weights(weights.clone(), &avatars.rig);
+        let mut shape = avatars.shape_params.shape_weights(&weights, &avatars.rig);
         let rig = &avatars.rig;
         let mut overrides = crate::scene::joint_overrides::JointOverrides::new(rig);
         for mesh in &self.meshes {

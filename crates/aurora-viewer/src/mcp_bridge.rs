@@ -117,6 +117,7 @@ struct Runtime {
     /// "Use these settings for this session only": the settings in force
     /// instead of the saved ones until the viewer quits.
     session: Option<LocalAssistant>,
+    budget: Option<uploads::budget::Budget>,
     /// `--mcp-api` (and the demo's `AURORA_DEMO_MCP`) applied once.
     started: bool,
     /// `AURORA_DEMO_MCP=ask|camera`: the demo's own requests were made.
@@ -288,6 +289,7 @@ fn demo_asks() -> bool {
             || v == "gestures" // Folderstorm: mcp-gestures.md
             || v == "uploads" // Folderstorm: mcp-uploads.md
             || v == "camera-get"
+            || v == "world" // Folderstorm: other residents are never named
     })
 }
 
@@ -308,6 +310,13 @@ fn demo_plan() -> bool {
 /// a picture (saved in the photo folder) instead of creating a folder.
 fn demo_camera() -> bool {
     std::env::var("AURORA_DEMO_MCP").is_ok_and(|v| v == "camera")
+}
+
+/// Folderstorm: `AURORA_DEMO_MCP=world`: once in the world, the demo logs
+/// the answers of the world reads that speak of others (the parcel, nearby
+/// avatars, objects and sounds): never a resident's name or id.
+fn demo_world() -> bool {
+    std::env::var("AURORA_DEMO_MCP").is_ok_and(|v| v == "world")
 }
 
 /// What the frame thread reads for the calls, gathered by the app.
@@ -409,6 +418,11 @@ impl View<'_> {
     }
 }
 
+/// Also available while MCP access is off, so the user can revoke a budget.
+pub fn upload_budget() -> Option<uploads::budget::Budget> {
+    with(|rt| rt.budget.clone())
+}
+
 /// Once per frame: start or stop the bridge as the settings say, give it
 /// the permissions in force, take a few waiting calls and move the waiting
 /// ones on. Returns the changes to run now, by the app.
@@ -432,6 +446,12 @@ pub fn frame(saved: &LocalAssistant, view: &View) -> Vec<Pending> {
         // and Read is Allow (mcp-task-scripts.md)
         script_feed::set_capturing(wanted.enabled && wanted.permissions.check(folderstorm_mcp_bridge::Class::Read).is_ok());
         let generation = rt.logins.observe(view.world.login.as_ref());
+        if rt.budget.is_none() || rt.desk.login() != generation || !view.logged_in() {
+            rt.budget = view
+                .logged_in()
+                .then(|| uploads::budget::Budget::for_account(view.world.agent_id, &view.world.social_grid, view.demo))
+                .flatten();
+        }
         if !wanted.enabled {
             rt.failure = None;
             // the calls waiting, queued or not, are refused, then the
@@ -480,6 +500,7 @@ pub fn frame(saved: &LocalAssistant, view: &View) -> Vec<Pending> {
         let session = running.bridge.viewer_session();
         rt.desk.set_login(generation, session.clone());
         rt.desk.set_permissions(wanted.permissions);
+        rt.desk.uploads().budget = rt.budget.clone();
         rt.desk.uploads().set_account(view.uploads.clone()); // Folderstorm: mcp-uploads.md
         let now = Instant::now();
         rt.studio.observe(view.camera, now);
@@ -513,7 +534,7 @@ pub fn frame(saved: &LocalAssistant, view: &View) -> Vec<Pending> {
             rt.desk.take(call, cx, now);
         }
         let demo_ready = !view.world.inventory.root.is_nil()
-            && (!(demo_camera() || demo_navigation()) || view.stage.in_world)
+            && (!(demo_camera() || demo_navigation() || demo_world()) || view.stage.in_world)
             && (!content::demo::wanted() || view.world.inventory.items.contains_key(&content::demo::NOTES))
             && (!objects::demo::wanted() || objects::demo::ready(view.world))
             && (!task_scripts::demo::wanted() || task_scripts::demo::ready(view.world))
@@ -559,6 +580,27 @@ pub fn frame(saved: &LocalAssistant, view: &View) -> Vec<Pending> {
                     let (call, answer) = Pending::detached(tool, arguments, false, Some("Demo assistant"));
                     rt.desk.take(call, cx.get_or_insert_with(context), now);
                     rt.demo_reads.push(answer);
+                }
+                Vec::new()
+            } else if demo_world() {
+                // Folderstorm: the reads that speak of others, answered at once
+                let obs = view.observation();
+                for tool in [
+                    "world_parcel",
+                    "world_nearby_avatars",
+                    "world_nearby_objects",
+                    "world_audio_sources",
+                ] {
+                    let (call, answer) = Pending::detached(tool, serde_json::json!({}), false, Some("Demo assistant"));
+                    if let Some(call) = rt.desk.admit(call) {
+                        let result = world::answer(&call.tool, &call.arguments, &obs);
+                        call.answer(result);
+                    }
+                    match answer.try_recv() {
+                        Ok(Ok(answer)) => log::info!("local assistant demo: {tool} answered {answer}"),
+                        Ok(Err(e)) => log::info!("local assistant demo: {tool} ended with {e}"),
+                        Err(_) => log::info!("local assistant demo: {tool} gave no answer"),
+                    }
                 }
                 Vec::new()
             } else if uploads::demo::wanted() || uploads::demo::camera_only() {
@@ -1075,6 +1117,17 @@ pub fn image_finished(request: Uuid, error: Option<&str>) {
     if let Some(error) = error {
         with(|rt| rt.desk.image_failed(request, error));
     }
+}
+
+pub fn mesh_start(call: Pending, input: uploads::mesh::Input, prefs: crate::imports::Preferences) {
+    with(|rt| rt.desk.uploads().start_mesh(call, input, prefs));
+}
+
+pub fn mesh_quoted(
+    request: Uuid,
+    result: &Result<aurora_net::inventory::mesh_upload::Quote, aurora_net::inventory::upload::Error>,
+) -> bool {
+    with(|rt| rt.desk.uploads().mesh_quoted(request, result))
 }
 
 /// Folderstorm: an upload's execute runs now (mcp-uploads.md).

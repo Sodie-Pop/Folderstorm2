@@ -1,3 +1,17 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Second Life viewer, Firestorm and Folderstorm (C++) sources (indra/):
+//   newview/llappearancemgr.cpp
+//     Copyright (C) 2010-2026, Linden Research, Inc.
+//     originally LGPL 2.1 only
+//   newview/llappearancemgr.cpp, Folderstorm (C++)'s previous look
+//     Copyright (C) Folderstorm contributors
+//     originally LGPL 2.1
+// Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
+// Project, Inc. Translated to Rust and modified for this fork of Aurora
+// Viewer from November 2026 on (dates in the Git history). LGPL 2.1 code is
+// distributed here under GPL-3.0-or-later.
+// See NOTICE.md.
+
 //! Folderstorm: "Restore previous look", the look worn before the last
 //! outfit replacement of this login.
 //!

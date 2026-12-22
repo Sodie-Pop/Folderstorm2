@@ -18,7 +18,7 @@ use aurora_net::build::{BuildCmd, ObjectProps};
 use aurora_net::inventory::{InvFolder, InvItem};
 use aurora_net::{NetEvent, ParcelInfo};
 use folderstorm_mcp_bridge::protocol::building::{
-    MATERIAL, NEXT_OWNER_SET, OBJECT_GET, PERMISSIONS_GET, REZ_INVENTORY, REZ_PRIMITIVE, SURFACE, TRANSFORM,
+    MATERIAL, NEXT_OWNER_SET, OBJECT_GET, OBJECT_NEXT_OWNER, PERMISSIONS_GET, REZ_INVENTORY, REZ_PRIMITIVE, SURFACE, TRANSFORM,
 };
 use folderstorm_mcp_bridge::protocol::objects::{REZ_IDENTIFY, STATUS};
 use folderstorm_mcp_bridge::server::Pending;
@@ -720,6 +720,39 @@ fn a_rez_from_the_inventory_needs_a_copyable_object_and_keeps_the_item() {
 }
 
 #[test]
+fn a_calling_card_permission_read_hides_the_resident() {
+    let mut world = plaza();
+    let card = Uuid::from_u128(99_800);
+    let parent = world.inventory.items[&NOTECARD].parent;
+    let friend = "Example Resident";
+    world.inventory.add_items(vec![InvItem {
+        id: card,
+        parent,
+        name: friend.into(),
+        desc: "private note".into(),
+        asset_type: super::tools::AT_CALLING_CARD,
+        inv_type: 2,
+        creator: STRANGER,
+        owner: DEMO_AGENT,
+        owner_mask: actions::FULL,
+        ..Default::default()
+    }]);
+
+    let mut desk = desk_with(allow_all());
+    let (c, answer) = call(PERMISSIONS_GET, json!({"item_id": card.to_string()}));
+    desk.take(c, &ctx(&world), Instant::now());
+    let read = answered(&answer).expect("read");
+    assert_eq!(read["name"], "Calling card");
+    assert_eq!(read["type"], "calling_card");
+    assert_eq!(read["owner"], json!({"copy": true, "modify": true, "transfer": true}));
+    assert_eq!(read["next_owner_editable"], false);
+    let text = read.to_string();
+    assert!(!text.contains(friend));
+    assert!(!text.contains("private note"));
+    assert!(!text.contains(&STRANGER.to_string()));
+}
+
+#[test]
 fn permissions_are_read_with_a_revision_and_no_asset_id() {
     let world = plaza();
     let mut desk = desk_with(allow_all());
@@ -731,16 +764,83 @@ fn permissions_are_read_with_a_revision_and_no_asset_id() {
     assert_eq!(read["next_owner_editable"], true);
     assert!(read["revision"].as_str().is_some_and(|r| r.starts_with("perm-")));
     no_asset_ids(&read, &world);
-    // an object: readable, but its next owner rights are left to Properties
+    // An inventory object uses the Properties patch, including its rez flag.
     let (c, answer) = call(PERMISSIONS_GET, json!({"item_id": OBJECT.to_string()}));
     desk.take(c, &ctx(&world), now);
     let read = answered(&answer).expect("read");
-    assert_eq!(read["next_owner_editable"], false);
-    assert!(read["why_not"].as_str().is_some_and(|w| w.contains("Properties")));
+    assert_eq!(read["next_owner_editable"], true);
+    let result = next_owner(&mut desk, &world, OBJECT, (true, true, false), "object-rights", now);
+    let Some(Work::Inventory(change)) = run(&mut desk, &world, now) else {
+        panic!("object patch")
+    };
+    assert!(answered(&result).expect("changed")["changed"] == true);
+    let body = format!("{:?}", change.operations);
+    assert!(
+        body.contains("flags")
+            && body.contains(&(world.inventory.items[&OBJECT].flags | crate::folderstorm::rez_overrides::SLAM_PERM).to_string()),
+        "{body}"
+    );
     // not transferable by you: the window does not change it
     let (c, answer) = call(PERMISSIONS_GET, json!({"item_id": NO_TRANSFER.to_string()}));
     desk.take(c, &ctx(&world), now);
     assert_eq!(answered(&answer).expect("read")["next_owner_editable"], false);
+}
+
+#[test]
+fn rezzed_permissions_require_fresh_masks_and_a_server_echo() {
+    let world = plaza();
+    let now = Instant::now();
+    let mut desk = desk_with(allow_all());
+    let object = the_box();
+    let (get, read) = call(OBJECT_GET, json!({"object_id":object,"permissions":true}));
+    desk.take(get, &ctx(&world), now);
+    let echo = |desk: &mut Desk, mask| {
+        assert!(
+            desk.objects()
+                .wanted()
+                .iter()
+                .any(|w| matches!(w, Want::Properties {object:id, ..} if *id == object))
+        );
+        desk.objects().observe(
+            &NetEvent::ObjectProperties(vec![ObjectProps {
+                object_id: object,
+                owner_id: DEMO_AGENT,
+                base_mask: actions::FULL,
+                owner_mask: actions::FULL,
+                next_owner_mask: mask,
+                ..Default::default()
+            }]),
+            now,
+        );
+        desk.tick_reads(&world, now);
+    };
+    echo(&mut desk, actions::FULL);
+    let perms = answered(&read).expect("permission read");
+    assert_eq!(perms["next_owner"]["transfer"], true);
+    let request = |id: &str, copy| json!({"object_id":object, "revision":perms["revision"],"copy":copy, "modify":false, "transfer":false, "client_request_id":id});
+    assert_eq!(
+        code(plan(&mut desk, &world, OBJECT_NEXT_OWNER, request("neither", false), now)),
+        ErrorCode::NotAllowed
+    );
+    let (set, answer) = call(OBJECT_NEXT_OWNER, request("copy", true));
+    desk.take(set, &ctx(&world), now);
+    let command = sent(run(&mut desk, &world, now)).command;
+    assert!(matches!(
+        command,
+        BuildCmd::SetNewObjectNextOwner {
+            copy: true,
+            modify: false,
+            transfer: false,
+            ..
+        }
+    ));
+    assert!(answer.try_recv().is_err());
+    echo(&mut desk, actions::COPY);
+    assert_eq!(answered(&answer).expect("observed")["done"], true);
+    assert_eq!(
+        code(plan(&mut desk, &world, OBJECT_NEXT_OWNER, request("stale", true), now)),
+        ErrorCode::Stale
+    );
 }
 
 /// The next owner change of `item` to (copy, modify, transfer).
@@ -788,11 +888,10 @@ fn next_owner_rights_follow_their_class_and_the_properties_rules() {
     assert!(!body.contains("sale_info") && !body.contains("\"name\""), "{body}");
     let reply = answered(&answer).expect("answered");
     assert_eq!(reply["next_owner"], json!({"copy": true, "modify": true, "transfer": false}));
-    // the rules: no copy and no transfer, objects, settings' copy, rights
+    // the rules: no copy and no transfer, settings' copy, rights
     // you do not have, a stale revision
     for (item, rights, expected) in [
         (NOTECARD, (false, true, false), ErrorCode::NotAllowed),
-        (OBJECT, (true, true, false), ErrorCode::NotAllowed),
         (SKY, (false, true, true), ErrorCode::NotAllowed),
         (NO_TRANSFER, (true, true, true), ErrorCode::NotAllowed),
         (NO_COPY, (true, true, true), ErrorCode::NotAllowed),

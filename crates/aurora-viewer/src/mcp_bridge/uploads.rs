@@ -8,7 +8,7 @@
 //!   ([`scan`]), prices them with the account's prices and keeps the bytes
 //!   for 120 s (4 plans, 128 MiB in all). What is uploaded is exactly what
 //!   was priced.
-//! - **The execute** takes its plan once; a plan above L$0 always asks,
+//! - **The execute** takes its plan once; paid plans outside the allowance ask,
 //!   the dialog showing the total, the balance and the files with their
 //!   price. The run then creates the folders one acknowledged request at a
 //!   time, encodes each file on a worker and sends it with its frozen price
@@ -25,7 +25,9 @@
 //! Creators' permissions (AGENTS.md § 2): the user's own files only; no
 //! answer, receipt or status carries an asset id or a local path.
 
+pub mod budget;
 pub mod demo;
+pub mod mesh;
 pub mod scan;
 
 use super::changes::{Planned, Work};
@@ -36,7 +38,7 @@ use aurora_net::inventory::operations::{Mutation, Operation, Reply};
 use aurora_net::inventory::upload::{self, Kind, Prices};
 use folderstorm_mcp_bridge::protocol::ASK_TIMEOUT;
 use folderstorm_mcp_bridge::protocol::uploads::{
-    EXECUTE, FOLDERS_MAX, MESH_REVIEW, PLAN_BYTES_MAX, PLAN_SECONDS, PLANS_MAX, PREVIEW_WAIT, SNAPSHOT, TEXTURE_DIMENSIONS,
+    EXECUTE, FOLDERS_MAX, MESH_PREVIEW, MESH_REVIEW, PLAN_BYTES_MAX, PLAN_SECONDS, PLANS_MAX, PREVIEW_WAIT, SNAPSHOT, TEXTURE_DIMENSIONS,
 };
 use folderstorm_mcp_bridge::receipts::{self, Receipt, Row, RowOutcome};
 use folderstorm_mcp_bridge::server::Pending;
@@ -75,7 +77,7 @@ pub struct Account {
 
 /// Whether `tool` is one of this group's changes.
 pub fn is_change(tool: &str) -> bool {
-    tool == EXECUTE || tool == MESH_REVIEW || tool == SNAPSHOT
+    tool == EXECUTE || tool == MESH_PREVIEW || tool == MESH_REVIEW || tool == SNAPSHOT
 }
 
 /// The classes a call needs beyond its catalogue's: an execute whose plan
@@ -83,6 +85,10 @@ pub fn is_change(tool: &str) -> bool {
 pub fn extra_classes(tool: &str, args: &Value) -> Vec<Class> {
     if tool == EXECUTE && args["frozen"]["thumbnail"].as_bool() == Some(true) {
         vec![Class::Edit]
+    } else if (tool == MESH_PREVIEW && args.get("permissions").is_some())
+        || (tool == EXECUTE && args["frozen"]["custom_permissions"] == true)
+    {
+        vec![Class::NextOwner]
     } else {
         Vec::new()
     }
@@ -147,6 +153,7 @@ impl File {
 
 /// A preview kept until it runs or expires.
 struct Plan {
+    mesh: Option<mesh::Offer>,
     id: String,
     destination: Uuid,
     root: Option<String>,
@@ -257,14 +264,34 @@ enum Picture {
 /// What the app sends for a run.
 #[derive(Debug, Clone)]
 pub enum Act {
+    QuoteMesh {
+        request: Uuid,
+        upload: aurora_net::inventory::mesh_upload::Request,
+    },
+    UploadMesh {
+        request: Uuid,
+        token: Uuid,
+        demo: upload::Request,
+    },
+    DiscardMesh(Uuid),
     /// Create one folder (`NetCommand::EditInventory`).
-    Folder { request: Uuid, change: Mutation },
+    Folder {
+        request: Uuid,
+        change: Mutation,
+    },
     /// Upload one file (`NetCommand::UploadAsset`), with the uploads'
     /// permissions of Preferences for its kind (the app's part).
-    Upload { request: Uuid, upload: upload::Request },
+    Upload {
+        request: Uuid,
+        upload: upload::Request,
+    },
     /// Set `target`'s picture from the new texture through the Image
     /// window's path. The asset id stays in the viewer.
-    Thumbnail { request: Uuid, target: Uuid, asset: Uuid },
+    Thumbnail {
+        request: Uuid,
+        target: Uuid,
+        asset: Uuid,
+    },
 }
 
 /// An execute under way.
@@ -280,10 +307,48 @@ struct Run {
     asset: Option<Uuid>,
     picture: Option<Picture>,
     spent: i32,
+    /// An explicit per-plan approval is independent of the automatic budget.
+    approved: bool,
+    charge: Option<budget::Charge>,
     stop: Option<Stop>,
 }
 
 impl Run {
+    fn authorize(&mut self, index: usize, inv: &Inventory, account: &Account, budget: Option<&budget::Budget>) -> bool {
+        let file = &self.plan.files[index];
+        let price = file.price;
+        // Encoding can outlive a price update or a move to Trash.
+        if !actions::destination(inv, folder_of(self, &file.scan.folder))
+            || self
+                .plan
+                .mesh
+                .as_ref()
+                .is_some_and(|offer| !actions::destination(inv, offer.textures))
+        {
+            self.halt(ErrorCode::NotAllowed, "the destination folder no longer takes new items");
+            return false;
+        }
+        if self.plan.mesh.is_none() && account.prices.cost(file.scan.kind, file.scan.size).is_none_or(|p| p > price) {
+            self.halt(ErrorCode::Stale, "the upload price went up since the preview: preview again");
+            return false;
+        }
+        if price > 0 && account.balance.is_none_or(|b| b < price) {
+            self.halt(ErrorCode::NotAllowed, "balance no longer covers the file");
+            return false;
+        }
+        if price > 0 && !self.approved {
+            self.charge = budget.and_then(|b| b.reserve(price as u32).ok());
+            if self.charge.is_none() {
+                self.halt(
+                    ErrorCode::PermissionDenied,
+                    "the remaining upload budget is insufficient or could not be saved",
+                );
+                return false;
+            }
+        }
+        true
+    }
+
     fn report(&self, state: &str) -> Value {
         let files: Vec<Value> = self
             .plan
@@ -373,16 +438,15 @@ struct Ended {
 /// This login's upload plans, previews and run.
 #[derive(Default)]
 pub struct Uploads {
+    pub budget: Option<budget::Budget>,
     account: Account,
+    mesh_wait: Option<mesh::Wait>,
     plans: VecDeque<Plan>,
     scans: Vec<ScanWait>,
     run: Option<Run>,
     acts: Vec<Act>,
     ended: VecDeque<Ended>,
 }
-
-/// The answer when the run's Upload class went to Never.
-const PERMISSIONS_CHANGED: &str = "the user set Upload to Never: the files not sent yet were not sent";
 
 impl Uploads {
     /// The account as the app reads it this frame.
@@ -393,7 +457,7 @@ impl Uploads {
     /// Whether previews or a run wait for something (the tick then needs
     /// the inventory).
     pub fn busy(&self) -> bool {
-        !self.scans.is_empty() || self.run.is_some() || !self.plans.is_empty()
+        self.mesh_wait.is_some() || !self.scans.is_empty() || self.run.is_some() || !self.plans.is_empty()
     }
 
     /// What the app sends now.
@@ -479,7 +543,8 @@ impl Uploads {
     }
 
     /// `inventory_snapshot_upload`'s arguments, checked before its picture
-    /// is taken: the studio's request (PNG, no interface, not saved).
+    /// is taken: the studio's request (PNG, not saved; never the viewer's
+    /// windows, as every assistant picture).
     pub fn snapshot_plan(&self, call: &Pending, cx: &Ctx) -> Result<Planned, ToolError> {
         ready(cx)?;
         let args = &call.arguments;
@@ -507,7 +572,6 @@ impl Uploads {
         picture.insert("format".into(), json!("png"));
         let mut request = super::camera::snapshot_request(&Value::Object(picture))?;
         request.save = false;
-        request.interface = false;
         let destination = destination(args, cx, actions::system(cx.inv, FT_SNAPSHOT))?;
         snapshot_name(args)?;
         let thumbnail = thumbnail_target(args, cx)?;
@@ -583,6 +647,7 @@ impl Uploads {
             .try_fold(0i32, |sum, f| sum.checked_add(f.price))
             .ok_or_else(|| invalid("the total is too large"))?;
         let plan = Plan {
+            mesh: None,
             id: format!("up-{}", Uuid::new_v4().simple()),
             destination,
             root: scanned.root,
@@ -601,7 +666,7 @@ impl Uploads {
 
     /// Keep `plan`: 4 per login, 128 MiB staged in all (the oldest unused go).
     fn keep(&mut self, plan: Plan, now: Instant) {
-        self.plans.retain(|p| !p.expired(now));
+        self.expire(now);
         let bytes = plan.bytes();
         while self.plans.iter().filter(|p| p.used.is_none()).count() >= PLANS_MAX
             || self.plans.iter().filter(|p| p.used.is_none()).map(Plan::bytes).sum::<u64>() + bytes > PLAN_BYTES_MAX
@@ -609,20 +674,35 @@ impl Uploads {
             let Some(index) = self.plans.iter().position(|p| p.used.is_none()) else {
                 break;
             };
-            self.plans.remove(index);
+            if let Some(offer) = self.plans.remove(index).and_then(|p| p.mesh) {
+                self.acts.push(Act::DiscardMesh(offer.token));
+            }
         }
         self.plans.push_back(plan);
     }
 
+    fn expire(&mut self, now: Instant) {
+        self.plans.retain(|p| {
+            if !p.expired(now) {
+                return true;
+            }
+            if let Some(offer) = &p.mesh {
+                self.acts.push(Act::DiscardMesh(offer.token));
+            }
+            false
+        });
+    }
+
     fn preview_answer(&self, plan: &Plan, cx: &Ctx, decision: Decision) -> Value {
+        let asks = plan.total > 0 && !self.budget.as_ref().is_some_and(|b| b.covers(plan.total));
         let execution = match decision {
             Decision::Refuse => "never",
-            _ if plan.total > 0 => "ask",
+            _ if asks => "ask",
             Decision::Ask => "ask",
             Decision::Run => "allow",
         };
         let balance = self.account.balance;
-        json!({
+        let mut answer = json!({
             "plan_id": plan.id,
             "expires_in": PLAN_SECONDS,
             "destination": {"folder_id": plan.destination, "path": folder_path(cx.inv, plan.destination)},
@@ -636,9 +716,13 @@ impl Uploads {
             "affordable": plan.total == 0 || balance.is_some_and(|b| b >= plan.total),
             "thumbnail_id": plan.thumbnail,
             "execution": execution,
-            "always_asks": plan.total > 0,
-            "next": "inventory_upload_execute with this plan_id and a new client_request_id; anything above L$0 asks the user in the viewer with the price",
-        })
+            "always_asks": asks,
+            "next": "inventory_upload_execute with this plan_id and a new client_request_id; the viewer checks the permission and remaining upload budget again",
+        });
+        if let Some(offer) = &plan.mesh {
+            answer["mesh"] = offer.settings.clone();
+        }
+        answer
     }
 
     /// An execute just taken, once: its plan is checked and taken, and its
@@ -649,7 +733,7 @@ impl Uploads {
             .get("plan_id")
             .and_then(Value::as_str)
             .ok_or_else(|| invalid("`plan_id` is required"))?;
-        self.plans.retain(|p| !p.expired(now));
+        self.expire(now);
         let plan = self.plans.iter_mut().find(|p| p.id == id).ok_or_else(|| {
             err(
                 ErrorCode::NotFound,
@@ -669,7 +753,14 @@ impl Uploads {
             ));
         }
         plan.used = Some(call.operation_id.clone().unwrap_or_default());
-        Ok(json!({"plan_id": id, "frozen": {"total": plan.total, "thumbnail": plan.thumbnail.is_some()}}))
+        Ok(json!({
+            "plan_id": id,
+            "frozen": {
+                "total": plan.total,
+                "thumbnail": plan.thumbnail.is_some(),
+                "custom_permissions": plan.mesh.as_ref().is_some_and(|m| m.custom)
+            }
+        }))
     }
 
     /// The plan an execute took (a frozen call's `plan_id`).
@@ -682,6 +773,9 @@ impl Uploads {
 
     /// An execute or a mesh review planned (again just before it runs).
     pub fn plan(&self, call: &Pending, cx: &Ctx) -> Result<Planned, ToolError> {
+        if call.tool == MESH_PREVIEW {
+            return mesh::plan(call, cx);
+        }
         if call.tool == MESH_REVIEW {
             return mesh_plan(call, cx);
         }
@@ -707,7 +801,13 @@ impl Uploads {
         if let Some(target) = plan.thumbnail {
             thumbnail_check(cx, target)?;
         }
-        self.price_check(plan)?;
+        if let Some(offer) = &plan.mesh {
+            for folder in [plan.destination, offer.textures] {
+                destination(&json!({"folder_id":folder}), cx, None)?;
+            }
+        } else {
+            self.price_check(plan)?;
+        }
         let balance = self.account.balance;
         if plan.total > 0 && balance.is_none_or(|b| b < plan.total) {
             return Err(not_allowed(format!(
@@ -738,9 +838,11 @@ impl Uploads {
         })
     }
 
-    /// Whether a planned execute must ask whatever the levels: it costs L$.
-    pub fn always_asks(call: &Pending) -> bool {
-        call.tool == EXECUTE && call.arguments["frozen"]["total"].as_i64().is_some_and(|t| t > 0)
+    pub fn needs_approval(&self, call: &Pending) -> bool {
+        call.tool == EXECUTE
+            && self
+                .taken(call)
+                .is_some_and(|p| p.total > 0 && !self.budget.as_ref().is_some_and(|b| b.covers(p.total)))
     }
 
     /// The Ask dialog's lines for an execute: files with their price, the
@@ -758,6 +860,23 @@ impl Uploads {
                 aurora_i18n::tr!("fs-mcp-upload-line", name = name, kind = kind_name(f.scan.kind), price = f.price).to_owned()
             })
             .collect();
+        if let Some(offer) = plan.mesh.as_ref().filter(|offer| offer.custom) {
+            let rights = offer.demo.permissions;
+            let mask = rights.next_owner;
+            lines.push(super::building::next_owner_summary(
+                &receipts::clean(&offer.demo.name, 64),
+                mask & actions::COPY != 0,
+                mask & actions::MODIFY != 0,
+                mask & actions::TRANSFER != 0,
+            ));
+            lines.push(format!(
+                "{} {} · {} {}",
+                aurora_i18n::tr!("import-share-group"),
+                if rights.group != 0 { "✓" } else { "✗" },
+                aurora_i18n::tr!("import-everyone-copy"),
+                if rights.everyone != 0 { "✓" } else { "✗" }
+            ));
+        }
         if plan.files.len() > LINES_SHOWN {
             lines.push(aurora_i18n::tr!("fs-mcp-upload-more", count = plan.files.len() - LINES_SHOWN).to_owned());
         }
@@ -796,6 +915,12 @@ impl Uploads {
             return call.answer(Err(err(ErrorCode::NotFound, "the plan is gone: preview again")));
         };
         let Some(plan) = self.plans.remove(index) else { return };
+        if !call.ask && plan.total > 0 && !self.budget.as_ref().is_some_and(|b| b.covers(plan.total)) {
+            if let Some(offer) = plan.mesh {
+                self.acts.push(Act::DiscardMesh(offer.token));
+            }
+            return call.answer(Err(not_allowed("upload budget changed: preview again")));
+        }
         let rows: Vec<Row> = plan
             .files
             .iter()
@@ -807,6 +932,8 @@ impl Uploads {
         let picture = plan.thumbnail.map(|_| Picture::Waiting);
         let states = plan.files.iter().map(|_| FileState::Waiting).collect();
         self.run = Some(Run {
+            approved: call.ask,
+            charge: None,
             call: Some(call),
             operation_id: operation,
             plan,
@@ -825,6 +952,7 @@ impl Uploads {
     /// Once per frame: the previews read, the plans expired, the run moved
     /// on, each step decided again with the levels in force.
     pub fn tick(&mut self, cx: &Ctx, permissions: &Permissions, now: Instant) {
+        self.tick_mesh(cx, permissions, now);
         let decision = permissions.decide_all([Class::Upload, Class::Read]);
         for wait in std::mem::take(&mut self.scans) {
             match wait.rx.try_recv() {
@@ -847,15 +975,21 @@ impl Uploads {
                 Err(TryRecvError::Disconnected) => wait.call.answer(Err(err(ErrorCode::Internal, "the preview's worker stopped"))),
             }
         }
-        self.plans.retain(|p| !p.expired(now));
-        self.step(cx.inv, decision, now);
+        self.expire(now);
+        let custom = self.run.as_ref().is_some_and(|r| r.plan.mesh.as_ref().is_some_and(|m| m.custom));
+        let execute = if custom {
+            permissions.decide_all([Class::Upload, Class::Read, Class::NextOwner])
+        } else {
+            decision
+        };
+        self.step(cx.inv, execute, now);
     }
 
     /// The run's next step, if any may go now.
     fn step(&mut self, inv: &Inventory, decision: Decision, now: Instant) {
         let Some(run) = &mut self.run else { return };
-        if decision == Decision::Refuse {
-            run.halt(ErrorCode::PermissionDenied, PERMISSIONS_CHANGED);
+        if decision == Decision::Refuse || (decision == Decision::Ask && !run.approved) {
+            run.halt(ErrorCode::PermissionDenied, "upload permissions changed");
         }
         // the encodings done
         for index in 0..run.states.len() {
@@ -868,6 +1002,10 @@ impl Uploads {
                         } else {
                             FileState::NotSent
                         };
+                        continue;
+                    }
+                    if !run.authorize(index, inv, &self.account, self.budget.as_ref()) {
+                        run.states[index] = FileState::NotSent;
                         continue;
                     }
                     let file = &run.plan.files[index];
@@ -931,15 +1069,32 @@ impl Uploads {
         {
             let file = &run.plan.files[index];
             let folder = folder_of(run, &file.scan.folder);
-            let price = self.account.prices.cost(file.scan.kind, file.scan.size);
+            let price = if run.plan.mesh.is_some() {
+                Some(file.price)
+            } else {
+                self.account.prices.cost(file.scan.kind, file.scan.size)
+            };
             if !actions::destination(inv, folder) {
                 run.halt(ErrorCode::NotAllowed, "the destination folder no longer takes new items");
             } else if price.is_none_or(|p| p > file.price) {
                 run.halt(ErrorCode::Stale, "the upload price went up since the preview: preview again");
             } else if file.price > 0 && self.account.balance.is_none_or(|b| b < file.price) {
                 run.halt(ErrorCode::NotAllowed, "the balance no longer covers the next file");
-            } else {
-                let source = file.scan.source.clone();
+            } else if run.plan.mesh.is_some() {
+                if run.authorize(index, inv, &self.account, self.budget.as_ref())
+                    && let Some(offer) = &run.plan.mesh
+                {
+                    let request = Uuid::new_v4();
+                    self.acts.push(Act::UploadMesh {
+                        request,
+                        token: offer.token,
+                        demo: offer.demo.clone(),
+                    });
+                    run.mark_sent();
+                    run.states[index] = FileState::Sent(request);
+                    return;
+                }
+            } else if let Some(source) = file.scan.source.clone() {
                 let options = run.plan.rules.texture_options();
                 let (tx, rx) = std::sync::mpsc::sync_channel(1);
                 let spawned = std::thread::Builder::new().name("mcp-upload-encode".into()).spawn(move || {
@@ -984,6 +1139,9 @@ impl Uploads {
         let Some(mut run) = self.run.take() else { return };
         let done = run.states.iter().filter(|s| matches!(s, FileState::Done(_))).count();
         let sent = run.states.iter().any(FileState::sent);
+        if !sent && let Some(offer) = &run.plan.mesh {
+            self.acts.push(Act::DiscardMesh(offer.token));
+        }
         let unknown = run.states.iter().any(|s| matches!(s, FileState::Unknown(_)));
         let all = done == run.states.len();
         let state = if all {
@@ -1133,8 +1291,23 @@ impl Uploads {
     fn record_upload(&mut self, request: Uuid, result: Result<upload::Receipt, upload::Error>) -> Option<InvItem> {
         let run = self.run.as_mut()?;
         let index = run.states.iter().position(|s| matches!(s, FileState::Sent(id) if *id == request))?;
+        if let Some(charge) = run.charge.take() {
+            let paid = match &result {
+                Ok(receipt) => Some(receipt.cost.max(0) as u32),
+                Err(upload::Error::Unknown | upload::Error::Uncertain(_) | upload::Error::Verification) => None,
+                Err(_) => Some(0),
+            };
+            if let Some(paid) = paid
+                && charge.settle(paid).is_err()
+            {
+                run.halt(ErrorCode::Failed, "could not reconcile the upload budget");
+            }
+        }
         match result {
             Ok(receipt) => {
+                if receipt.cost > run.plan.files[index].price {
+                    run.halt(ErrorCode::Stale, "the reported charge exceeded the quote");
+                }
                 run.spent = run.spent.saturating_add(receipt.cost);
                 run.states[index] = FileState::Done(receipt.item.id);
                 if run.plan.thumbnail.is_some() {
@@ -1232,10 +1405,15 @@ impl Uploads {
     /// The login changed or access was turned off: plans and previews go,
     /// the run sends nothing more (its sent upload is still recorded).
     pub fn clear(&mut self, refusal: &ToolError) {
+        self.stop_mesh(refusal.clone());
         for wait in std::mem::take(&mut self.scans) {
             wait.call.answer(Err(refusal.clone()));
         }
-        self.plans.clear();
+        for plan in self.plans.drain(..) {
+            if let Some(offer) = plan.mesh {
+                self.acts.push(Act::DiscardMesh(offer.token));
+            }
+        }
         if let Some(run) = &mut self.run {
             run.halt(refusal.code, refusal.message.clone());
             if !run.states.iter().any(FileState::busy) && run.folder_pending.is_none() {
@@ -1246,6 +1424,7 @@ impl Uploads {
 
     /// The previews waiting, refused (the dialog's queue is refused too).
     pub fn refuse_all(&mut self, refusal: &ToolError) {
+        self.stop_mesh(refusal.clone());
         for wait in std::mem::take(&mut self.scans) {
             wait.call.answer(Err(refusal.clone()));
         }

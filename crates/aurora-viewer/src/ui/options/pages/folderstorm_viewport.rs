@@ -55,6 +55,7 @@ pub(super) fn group(cx: &mut Cx) {
                 });
             }
             let p = cx.p;
+            cx.link_as("folderstorm_viewport.fit");
             words(cx, &["fs-search-viewport"]).wide().row(
                 tr!("folderstorm-viewport-fit"),
                 tr!("folderstorm-viewport-fit-help"),
@@ -130,6 +131,7 @@ pub(super) fn margins(cx: &mut Cx) {
     if off {
         let p = cx.p;
         cx.group(tr!("folderstorm-viewport"), |cx| {
+            cx.link_as("folderstorm_viewport.margins_off");
             words(cx, &["fs-search-viewport"])
                 .wide()
                 .row(tr!("fs-margins-off"), tr!("fs-margins-off-help"), &Nothing, |ui, s| {
