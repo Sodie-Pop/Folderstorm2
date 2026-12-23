@@ -150,6 +150,7 @@ impl TextureStreamer {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Reduction, ReductionReason};
     use super::*;
     use std::path::PathBuf;
 
@@ -252,7 +253,13 @@ mod tests {
         assert!(!s.folderstorm_released(0), "no pass yet");
         s.wants_passes = 2;
         assert!(s.folderstorm_released(0));
-        s.reductions.push((uuid::Uuid::nil(), 9, 1));
+        s.reductions.push_back(Reduction {
+            id: uuid::Uuid::nil(),
+            keep: 1,
+            held: 9,
+            reason: ReductionReason::Pressure,
+            waiting_for: None,
+        });
         assert!(!s.folderstorm_released(0), "a texture still to lower");
         s.reductions.clear();
         // the same word again changes nothing

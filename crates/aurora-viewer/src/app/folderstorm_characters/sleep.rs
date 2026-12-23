@@ -141,7 +141,8 @@ impl App {
             region.terrain_surface.gpu_reset();
         }
         drop(egui_state);
-        // (joins the render thread; the window's surface goes with it)
+        // Release the Wayland frame callback queue before its surface goes.
+        self.present_gate.close();
         drop(renderer);
         let state = &mut self.folderstorm_characters.sleep;
         state.grace.reset();
@@ -255,7 +256,8 @@ impl App {
                 return false;
             }
         };
-        renderer.apply_settings(self.settings.render_settings());
+        self.present_gate.open(event_loop, window, &mut renderer);
+        renderer.apply_settings(self.photo_render_settings());
         self.adopt_gpu_scene(&mut renderer);
         self.note_gpus(&renderer);
         self.screen_rate.poll(window, Instant::now());
