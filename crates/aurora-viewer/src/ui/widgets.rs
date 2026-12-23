@@ -1434,7 +1434,7 @@ impl<'a> Floater<'a> {
             if self.cascade.is_some() {
                 cascade::hidden(ctx, egui::Id::unique(self.id));
             }
-            return None;
+            return;
         }
         let mut go_outside = false;
         let mut drag_outside = None;

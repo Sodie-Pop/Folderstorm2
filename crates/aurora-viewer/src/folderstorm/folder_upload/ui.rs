@@ -1,4 +1,4 @@
-//! The folder upload's block in the uploader's confirmation dialog, and the
+//! The folder upload's block in the uploader's inline confirmation, and the
 //! receipt's notice.
 
 use super::plan::{Preview, Receipt, Skipped};
@@ -78,7 +78,7 @@ fn kind_label(kind: Kind, count: usize) -> String {
     }
 }
 
-/// The block's lines and whether each one is a warning, for the dialog and
+/// The block's lines and whether each one is a warning, for the confirmation and
 /// the tests.
 pub fn lines(context: &Context, preview: &Preview, destination_path: &str) -> Vec<(String, Tone)> {
     let mut lines = vec![
@@ -163,27 +163,34 @@ pub enum Tone {
     Danger,
 }
 
-/// Folderstorm's block in the uploader's confirmation (`imports/ui.rs`),
-/// while a folder upload is in the uploader. The total L$ line above it is
-/// the uploader's.
-pub fn confirm_details(ui: &mut egui::Ui, p: &Palette, imports: &crate::imports::Imports, world: &crate::world::World, prices: &Prices) {
-    let Some(context) = context(ui.ctx()) else {
-        return;
-    };
+/// The folder summary in the import window's settings column while the
+/// footer shows the total and asks for confirmation (`imports/ui/studio.rs`).
+pub fn confirm_details(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    imports: &crate::imports::Imports,
+    world: &crate::world::World,
+    prices: &Prices,
+    context: &Context,
+) {
     let preview = preview(imports, world, context.destination, prices);
     let destination = crate::ui::inventory::inventory_path(&world.inventory, context.destination);
-    crate::ui::widgets::divider(ui, p);
-    for (text, tone) in lines(&context, &preview, &destination) {
-        let text = RichText::new(text);
-        let text = match tone {
-            Tone::Strong => text.strong(),
-            Tone::Normal => text,
-            Tone::Warn => text.color(p.warn),
-            Tone::Danger => text.color(p.danger),
-        };
-        ui.add(egui::Label::new(text).wrap());
-    }
-    crate::ui::widgets::divider(ui, p);
+    crate::ui::scroll_area::ScrollArea::vertical()
+        .id_salt(("folder_upload_confirmation", context.destination))
+        .show(ui, |ui| {
+            crate::ui::widgets::divider(ui, p);
+            for (text, tone) in lines(context, &preview, &destination) {
+                let text = RichText::new(text);
+                let text = match tone {
+                    Tone::Strong => text.strong(),
+                    Tone::Normal => text,
+                    Tone::Warn => text.color(p.warn),
+                    Tone::Danger => text.color(p.danger),
+                };
+                ui.add(egui::Label::new(text).wrap());
+            }
+            crate::ui::widgets::divider(ui, p);
+        });
 }
 
 /// The receipt's notice.

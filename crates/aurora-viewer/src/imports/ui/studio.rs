@@ -271,10 +271,10 @@ pub(super) fn show(
             let ui = &mut settings;
             let height = ui.available_height();
             // Folderstorm: show folder warnings in the scrollable column, clear of the payment buttons.
-            if imports.confirm && crate::folderstorm::folder_upload::ui::context(ctx).is_some() {
-                crate::ui::scroll_area::ScrollArea::vertical()
-                    .id_salt("folder_upload_confirmation")
-                    .show(ui, |ui| crate::folderstorm::folder_upload::ui::confirm_details(ui, p, imports, world, prices));
+            if imports.confirm
+                && let Some(folder) = crate::folderstorm::folder_upload::ui::context(ctx)
+            {
+                crate::folderstorm::folder_upload::ui::confirm_details(ui, p, imports, world, prices, &folder);
             } else if imports.tab == Tab::Permissions {
                 defaults_page(ui, p, imports, prefs, busy);
             } else {
