@@ -1914,6 +1914,8 @@ pub fn forget_proxy() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Folderstorm: check the mock calls and the first journal format against the fork's services.
+    use folderstorm_brand::{KEYRING_LOGIN, KEYRING_MFA};
 
     #[derive(Default)]
     struct MemoryStore(std::cell::RefCell<std::collections::HashMap<String, String>>);
@@ -2050,7 +2052,7 @@ mod tests {
         assert_eq!(read.password, Some(Read::Refused));
         assert!(read.mfa.is_none());
         // one unlock dialog, not two
-        assert_eq!(*locked.calls.borrow(), ["get Aurora Viewer"]);
+        assert_eq!(*locked.calls.borrow(), [format!("get {KEYRING_LOGIN}")]);
         // the authorization alone (Remember password off) still asks once
         let read = login_read(&locked, false, true);
         assert_eq!((read.password, read.mfa), (None, Some(Read::Refused)));
@@ -2136,7 +2138,10 @@ mod tests {
         );
         store.calls.borrow_mut().clear();
         let read = login_read(&store, true, true);
-        assert_eq!(*store.calls.borrow(), ["get Aurora Viewer", "get Aurora Viewer MFA"]);
+        assert_eq!(
+            *store.calls.borrow(),
+            [format!("get {KEYRING_LOGIN}"), format!("get {KEYRING_MFA}")]
+        );
         assert_eq!(read.password, Some(Read::Missing));
         assert!(matches!(read.mfa, Some(Read::Found(ref found)) if found.hash == "synthetic-mfa"));
         // something kept that is not a login hash is not used
@@ -2202,7 +2207,14 @@ mod tests {
                 Job::Store { .. } | Job::Write { .. } | Job::Resume => unreachable!(),
             })
             .collect();
-        assert_eq!(kept, ["remove Aurora Viewer", "remove Aurora Viewer MFA", "read 3"]);
+        assert_eq!(
+            kept,
+            [
+                format!("remove {KEYRING_LOGIN}"),
+                format!("remove {KEYRING_MFA}"),
+                "read 3".to_owned()
+            ]
+        );
         assert!(coalesce(Vec::new()).is_empty());
     }
 
@@ -2998,8 +3010,8 @@ mod tests {
 
     #[test]
     fn the_first_versions_file_is_read_with_its_removals_older_than_any_save() {
-        let first = br#"[{"service":"Aurora Viewer","grid":"test-grid","username":"synthetic.resident"}]"#;
-        let mut journal = parse_journal(first).expect("parsed");
+        let first = serde_json::json!([{"service": KEYRING_LOGIN, "grid": "test-grid", "username": "synthetic.resident"}]);
+        let mut journal = parse_journal(first.to_string().as_bytes()).expect("parsed");
         assert_eq!(journal.removals, [removal(SERVICE, "synthetic.resident", 0)]);
         assert!(journal.last.is_empty());
         assert_eq!(journal.latest(), 0);
