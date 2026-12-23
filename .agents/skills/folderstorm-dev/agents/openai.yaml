@@ -1,0 +1,4 @@
+interface:
+  display_name: "Folderstorm Development"
+  short_description: "Review Aurora syncs and build Folderstorm features"
+  default_prompt: "Use $folderstorm-dev to review this branch for upstream merge risks."
