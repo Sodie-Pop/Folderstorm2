@@ -6011,7 +6011,7 @@ impl App {
             let focus_tool = self.build.open && self.build.tool == crate::build::Tool::Focus && !ctrl && !self.shift;
             // the width in UI points, as LLToolCamera's, or in pixels for a
             // tablet's or a remote desktop's motion (camera::drag_width)
-            let physical = self.gfx.as_ref().map(|g| g.renderer.size().0 as f32).unwrap_or(1280.0);
+            let physical = self.gfx.as_ref().map(|g| g.renderer.world_size().0 as f32).unwrap_or(1280.0); // Folderstorm: world viewport
             let width = crate::camera::drag_width(physical, self.egui_ctx.pixels_per_point(), absolute);
             if self.mouse_mode == MouseMode::AvatarKeepOrbit {
                 self.camera.avatar_keep_orbit_drag(dx, dy, width, s, &mut self.world.agent);
@@ -14982,9 +14982,8 @@ impl App {
         // particles
         if in_world {
             let max_particles = self.settings.max_particles as usize;
-            // LLViewerCamera's ratio uses the window's height and the
-            // default field of view (CameraAngle), not a zoomed one
-            let pixel_meter_ratio = crate::scene::particles::pixel_meter_ratio(gfx.renderer.size().1 as f32, self.settings.camera.fov);
+            // Folderstorm: use the world viewport height with LLViewerCamera's default field of view.
+            let pixel_meter_ratio = crate::scene::particles::pixel_meter_ratio(world_h as f32, self.settings.camera.fov);
             let mut out = std::mem::take(&mut self.scene.lists.particles);
             let scene = &mut self.scene;
             scene.particles.set_preview(self.particle_editor.preview());
