@@ -28,14 +28,27 @@ everywhere.
 | [3](#3-the-first-login-packet-can-be-lost-costing-5-seconds) | The first login packet can be lost, costing 5 seconds | High | Measured | Upstream |
 | [4](#4-most-capability-requests-can-wait-for-ever) | Most capability requests can wait for ever | Medium/high | Measured | Upstream |
 | [5](#5-a-hibernating-character-skips-alerts-and-the-arrival-time-out) | A hibernating character skips alerts and the arrival time-out | Medium | Read | Fork |
-| [6](#6-exit-and-logout-can-wait-on-the-disk-or-dns-without-limit) | Exit and logout can wait on the disk or DNS without limit | Medium | Read | Upstream |
-| [7](#7-asset-retries-ignore-the-adaptive-limit) | Asset retries ignore the adaptive limit | Medium | Read | Upstream |
+| [6](#6-exit-and-logout-can-wait-on-the-disk-or-dns-without-limit) | Exit and logout can wait on the disk or DNS without limit | Medium | Runtime measured, rest read | Upstream |
+| [7](#7-asset-retries-ignore-the-adaptive-limit) | Asset retries ignore the adaptive limit | Medium | Measured | Upstream |
 | [8](#8-removing-objects-scans-the-whole-object-cache) | Removing objects scans the whole object cache | Medium/low | Measured | Upstream |
-| [9](#9-large-replies-are-parsed-on-the-network-threads) | Large replies are parsed on the network threads | Medium/low | Read | Upstream |
+| [9](#9-large-replies-are-parsed-on-the-network-threads) | Large replies are parsed on the network threads | Medium/low | Parsing time measured | Upstream |
 | [10](#10-smaller-findings) | Smaller findings (10) | Low | Read | Both |
 
-**Suggested order:** 3 first (one line, clear gain), then 2 and 5 (our own
-code, small hooks), then 1 and 4 (a short upstream patch each).
+**Suggested order:** merge the open upstream sync first (see below), then 3
+(one line, clear gain), 2 and 5 (our own code, small hooks), then 4.
+
+### Already fixed in the open upstream sync (PR #146)
+
+Checked by reading PR #146 at `be2663dd`, a draft not yet in `main`. It
+rewrites `fetch.rs` and moves many of the lines cited here.
+
+| Finding | With PR #146 |
+|---|---|
+| 1 | **Fixed**: a bake without a bake slot goes back in the queue and holds nothing, also during a retry pause |
+| 7 | **Mostly fixed**: retries go back through the queue and its limit. The pause still has no random part |
+| 10i | **Fixed**: a login can be cancelled (`login_cancel.rs`) |
+| 2, 3, 4, 5, 6, 8 | Still there: the code concerned is the same |
+| 9, 10 (the rest) | Not checked against it |
 
 ---
 
@@ -125,9 +138,9 @@ trace level only, and the packet waits for its normal resend, 5 s later.
 **Why it matters.** The login does nothing else until that packet is
 acknowledged. Over 60 logins against a fake login server and simulator, the
 packet arrived in under 1 ms 52 times, and **after 5.0 s, marked as a resend,
-8 times (13 %)**: about one login in eight. With a bare socket and no other work between the two calls,
-1,999 of 2,000 first sends were refused; the socket was ready about 40 µs
-later. The rate on Windows was not measured.
+8 times (13 %)**: about one login in eight. With a bare socket and no other
+work between the two calls, 1,999 of 2,000 first sends were refused; the
+socket was ready about 40 µs later. The rate on Windows was not measured.
 
 The same weakness exists later, more rarely: any reliable packet refused by a
 full send buffer waits for its full resend delay, and acknowledgements are
@@ -135,9 +148,10 @@ dropped from the queue even when the send failed (`circuit.rs:243-247`,
 `:391-409`).
 
 **Fix.** Add `sock.writable().await` just after the bind
-(`session.rs:715`), as the crate's own tests already do: with it,
-none of 2,000 first sends was refused. Then, in `Circuit::tick`, resend at the next tick (25 ms) a packet that was never
-transmitted, and put acknowledgements back when the send failed.
+(`session.rs:715`), as the crate's own tests already do: with it, none of
+2,000 first sends was refused. Then, in `Circuit::tick`, resend at the next
+tick (25 ms) a packet that was never transmitted, and put acknowledgements
+back when the send failed.
 
 ## 4. Most capability requests can wait for ever
 
@@ -205,14 +219,17 @@ places keeps the hook to one line.
 
 ## 6. Exit and logout can wait on the disk or DNS without limit
 
-**Read**, including tokio's source for the first part.
+**Measured** for tokio's behaviour, with a runtime set up like ours; the rest
+was **read**.
 
 **The network runtime.** `aurora-net/src/lib.rs:121-122` holds a plain tokio
 `Runtime`, dropped on the main thread by `drop(app)`
 (`aurora-viewer/src/main.rs:454`). Dropping a runtime waits **without limit**
 for running blocking work (tokio 1.54.1, `runtime/blocking/pool.rs:343-347`):
 here a DNS lookup or an object cache write. With a slow DNS server or a
-sleeping disk, the process stays alive after its window has closed.
+sleeping disk, the process stays alive after its window has closed. In the
+test, with 8 s of blocking work left, the drop waited 7.9 s; with
+`shutdown_timeout(2 s)` it waited 2.0 s.
 `aurora-voice` already does it right (`lib.rs:236`, `shutdown_timeout(2 s)`).
 
 **The small save threads.** These `Drop` implementations call `join()`
@@ -236,7 +253,7 @@ up to 2 s, like `join_or_detach` in `aurora-audio/src/output.rs:210`.
 
 ## 7. Asset retries ignore the adaptive limit
 
-`aurora-net/src/fetch.rs:931-934`, `:187`. **Read.**
+`aurora-net/src/fetch.rs:931-934`, `:187`. **Measured.**
 
 **What happens.** After an error, the limit on simultaneous requests is cut
 (`fetch_pace.rs`), but a request that retries takes a slot straight from the
@@ -246,7 +263,9 @@ for a retry does not wake the dispatcher, which finds out at its next 100 ms
 tick (`:628`).
 
 **Why it matters.** When the asset server is overloaded, the viewer keeps
-sending in waves, and queued urgent requests wait behind the retries.
+sending in waves, and queued urgent requests wait behind the retries. In the
+test (400 assets, each refused once with a 503), the server saw up to 60
+retries at once, when the limit should have been back at 24.
 
 **Fix.** Put the request back in the queue with a due time, so that the same
 limit and lanes apply; add a random part to the pause (`jittered` exists in
@@ -277,7 +296,8 @@ time, such as rezzed bullets or vehicles, pay the full scan each time.
 
 ## 9. Large replies are parsed on the network threads
 
-`aurora-net/src/caps.rs:658`, `outfits.rs:531`, `:617`. **Read.**
+`aurora-net/src/caps.rs:658`, `outfits.rs:531`, `:617`. **Read**, with the
+parsing time **measured**.
 
 **What happens.** `from_xml` runs directly in the async task, on one of the
 three network threads (`lib.rs:281`), for replies of up to 64 MiB
@@ -285,7 +305,8 @@ three network threads (`lib.rs:281`), for replies of up to 64 MiB
 
 **Why it matters.** A few large inventory replies parsed together can occupy
 all three threads. Packets are then read late, and pings look slower than
-they are. The parsing time was not measured.
+they are. Parsing took 7 ms for 500 items (0.3 MB), 78 ms for 5,000 (3 MB)
+and 770 ms for 50,000 (30 MB). The effect on the UDP loop was not measured.
 
 **Fix.** Above about 256 KiB, parse in `tokio::task::spawn_blocking`.
 
