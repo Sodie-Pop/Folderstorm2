@@ -69,7 +69,7 @@ impl Canvas {
             .filter(|last| kept && last.size == size && last.scale == scale && last.background == background);
         let areas = match &last {
             Some(last) => {
-                let new: Vec<TextureId> = delta.set.iter().map(|(id, _)| *id).collect();
+                let new: Vec<TextureId> = delta.set.keys().copied().collect();
                 changed(&last.primitives, &primitives, &new, size, scale)
             }
             None => vec![[0, 0, size[0], size[1]]],
