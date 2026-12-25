@@ -2827,6 +2827,53 @@ fs-gesture-board-error-boards = At most { $count } boards.
 fs-gesture-board-error-tiles = At most { $count } buttons on a board.
 fs-gesture-board-error-missing = That board or button no longer exists.
 
+# Folderstorm: event reminders (folderstorm/reminders, World › Event reminders… and Remind me on an event of Search)
+fs-reminder-title = Event reminders
+fs-reminder-menu = Event reminders…
+fs-reminder-help = Search › Events: open an event and click Remind me. A notice comes before it starts, with Teleport and Show on map. The viewer must be running and logged in. If it was closed, it tells you at the next login which events have started or ended. Reminders are kept on this computer, for this account.
+fs-reminder-notice-label = Notice
+fs-reminder-before-minutes = { $count ->
+    [one] { $count } minute before
+   *[other] { $count } minutes before
+}
+fs-reminder-before-hours = { $count ->
+    [one] { $count } hour before
+   *[other] { $count } hours before
+}
+fs-reminder-none = No reminders. In Search › Events, open an event and click Remind me.
+fs-reminder-find = Find events
+fs-reminder-remove = Remove this reminder
+fs-reminder-set = Reminder set
+fs-reminder-set-tip = Click to remove this reminder. World › Event reminders… lists them all.
+fs-reminder-tip = Get a notice { $time } the event starts, while you are logged in.
+fs-reminder-started-tip = This event has already started.
+fs-reminder-full = At most { $count } reminders. Remove some in World › Event reminders…
+fs-reminder-when = { $weekday } { $day } { $month }, { $time } { $zone }
+fs-reminder-in-minutes = in { $count } min
+fs-reminder-in-hours = in { $hours } h { $minutes } min
+fs-reminder-in-days = { $count ->
+    [one] in { $count } day
+   *[other] in { $count } days
+}
+fs-reminder-now = starting now
+fs-reminder-started = started { $count } min ago
+fs-reminder-notice-soon = { $count ->
+    [one] Event in { $count } minute
+   *[other] Event in { $count } minutes
+}
+fs-reminder-notice-now = Event starting now
+fs-reminder-notice-started = { $count ->
+    [one] Event started { $count } minute ago
+   *[other] Event started { $count } minutes ago
+}
+fs-reminder-notice-missed = { $count ->
+    [one] Missed event
+   *[other] { $count } missed events
+}
+fs-reminder-notice-missed-text = Ended while you were logged out:
+fs-reminder-notice-missed-more = and { $count } more
+fs-reminder-dismiss = Dismiss
+
 # Folderstorm: workspaces (folderstorm/workspaces/workspace.rs, checkpoint 6)
 fs-switcher-workspaces = Workspaces
 fs-workspaces-one = Workspace

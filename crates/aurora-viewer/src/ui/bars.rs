@@ -1526,6 +1526,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             *action = BarAction::OwnedLand;
         }
         crate::folderstorm::gesture_boards::menu_item(ui, p); // Folderstorm: World › Gesture board…
+        crate::folderstorm::reminders::menu_item(ui, p); // Folderstorm: World › Event reminders…
         crate::folderstorm::workspaces::menu::show(ui, p); // Folderstorm: the Layouts submenu
         // menu_viewer.xml: My Linden Home after Show Owned Land, Second
         // Life grids only
