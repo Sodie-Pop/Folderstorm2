@@ -32,6 +32,10 @@ use aurora_prim::flexible::Flexible;
 use glam::Vec2;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+// Folderstorm: a mesh stays until its flexie has visibly moved
+#[path = "folderstorm_flexible.rs"]
+mod folderstorm_flexible;
+
 /// How far a held flexie's shadow is followed toward the light (m): past
 /// it, a flexie outside every view is taken as casting nothing seen.
 const SHADOW_REACH: f32 = 64.0;
@@ -250,6 +254,7 @@ pub(super) struct State {
     id: Uuid,
     pub(super) sim: Flexible,
     last: Instant,
+    shown: Option<folderstorm_flexible::Shown>, // Folderstorm
 }
 
 impl Scene {
@@ -284,6 +289,7 @@ impl Scene {
                 id: o.full_id,
                 sim: Flexible::new(p.softness, world.visual_scale(idx).z, pos, rot),
                 last: now,
+                shown: None, // Folderstorm
             });
         }
         // the 3D drawing paused (`drawing_paused`): no sway and no geometry
@@ -315,7 +321,7 @@ impl Scene {
             let p = o.extra.flexible.unwrap_or(crate::build::edits::FLEX_DEFAULT);
             let g = self.gpu.get(idx)?;
             let key = g.geom.filter(|k| matches!(k, GeomKey::Flexible { .. }))?;
-            let Some(GeomState::Ready(_)) = self.geoms.get(&key).map(|e| &e.state) else {
+            let Some(GeomState::Ready(geom)) = self.geoms.get(&key).map(|e| &e.state) else {
                 return None;
             };
             if g.owner_avatar.is_some_and(|a| self.too_complex.contains(&a)) {
@@ -376,6 +382,19 @@ impl Scene {
                 }
             }
             let path = state.sim.render_path(pos, rot);
+            // Folderstorm: nothing to see of this move yet (the second
+            // camera may be closer: every move then)
+            if cull && !hud && view.second.is_none() {
+                let reach = folderstorm_flexible::reach(&views, pos, flexi_bounds(scale));
+                if state
+                    .shown
+                    .as_ref()
+                    .is_some_and(|s| s.holds(key, (geom.min, geom.max), &path, scale, reach, now))
+                {
+                    held.fetch_add(1, Ordering::Relaxed);
+                    return None;
+                }
+            }
             let mesh = aurora_prim::volume::generate_flexible_volume(
                 &o.volume,
                 aurora_prim::volume::DETAIL_SCALES[g.lod as usize % 4],
@@ -384,11 +403,12 @@ impl Scene {
             );
             let (faces, min, max) = jobs::volume_to_faces(&mesh);
             let prepared = jobs::PreparedGeom::new(faces, min, max, true, None);
-            Some((idx, key, prepared, pos, rot, scale))
+            let shown = folderstorm_flexible::Shown::new(key, path, scale, (min, max), now); // Folderstorm
+            Some((idx, key, prepared, pos, rot, scale, shown))
         });
         self.stats.flexies = updates.len();
         self.stats.flexies_held = held.into_inner();
-        for (idx, key, prepared, pos, rot, scale) in updates {
+        for (idx, key, prepared, pos, rot, scale, shown) in updates {
             let Some(GeomEntry {
                 state: GeomState::Ready(geom),
                 ..
@@ -418,6 +438,10 @@ impl Scene {
             geom.min = prepared.min;
             geom.max = prepared.max;
             geom.pick_faces = prepared.pick_faces;
+            // Folderstorm: the mesh on the card, from here on
+            if let Some(state) = self.flexibles.get_mut(&idx) {
+                state.shown = Some(shown);
+            }
             let model = Mat4::from_scale_rotation_translation(scale, rot, pos);
             let g = &mut self.gpu[idx];
             g.center = model.transform_point3((geom.min + geom.max) * 0.5);

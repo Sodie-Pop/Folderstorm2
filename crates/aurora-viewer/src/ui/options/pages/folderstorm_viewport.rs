@@ -78,6 +78,10 @@ pub(super) fn group(cx: &mut Cx) {
                 &field!(folderstorm_viewport.photo_whole_window),
             );
         });
+        // (the renderer: `Renderer::fg_on`, and FSR's beside it)
+        if !off && (cx.s.fsr_fg || aurora_render::dlss_fg_wanted(cx.s.dlss_fg)) {
+            cx.note(tr!("folderstorm-viewport-no-frame-generation"));
+        }
         // the rest only matters while the world leaves room around it
         cx.greyed(off);
         // inside the world, around it, or over the whole window

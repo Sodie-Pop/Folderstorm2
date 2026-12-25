@@ -2462,6 +2462,7 @@ bug-toolbar-help = The report remains available in Help and on the login screen.
 folderstorm-viewport = World viewport
 folderstorm-viewport-enable = Use a custom world viewport
 folderstorm-viewport-enable-help = Keep the 3D world in one part of the window, for example one monitor of a window stretched over several. Inventory, the map, chat, Preferences and other windows can then sit beside it without covering the world.
+folderstorm-viewport-no-frame-generation = Frame generation is off while the world has its own part of the window: the frames it adds would be distorted.
 folderstorm-viewport-left = Left margin
 folderstorm-viewport-right = Right margin
 folderstorm-viewport-top = Top margin
