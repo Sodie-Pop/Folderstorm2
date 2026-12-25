@@ -131,7 +131,7 @@ pub(crate) async fn folder_landed(http: &reqwest::Client, fetch_cap: &str, owner
     const RETRIES: u32 = 6;
     for attempt in 0..=RETRIES {
         let body = super::fetch_request_body(&[parent], owner);
-        if let Ok(doc) = crate::caps::post_llsd(http, fetch_cap, &body).await
+        if let Ok(doc) = crate::caps::post_inventory(http, fetch_cap, &body).await
             && super::parse_fetch_response(&doc)
                 .iter()
                 .any(|contents| contents.folders.iter().any(|f| f.id == folder))
@@ -765,7 +765,7 @@ where
                     Err(_) => return Err(aurora_i18n::tr!("inventory-operations-change-sent-but-could-not-read-it-back-reload").into()),
                 }
             } else {
-                let doc = crate::caps::post_llsd(http, fetch_cap, &super::fetch_request_body(chunk, owner))
+                let doc = crate::caps::post_inventory(http, fetch_cap, &super::fetch_request_body(chunk, owner))
                     .await
                     .map_err(|_| aurora_i18n::tr!("inventory-operations-change-sent-but-could-not-read-it-back-reload").to_owned())?;
                 super::parse_fetch_response(&doc)

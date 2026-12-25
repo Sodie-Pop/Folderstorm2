@@ -182,7 +182,7 @@ where
                 .await
                 .map_err(|_| read_error())?
         } else {
-            let response = crate::caps::post_llsd(http, fetch_cap, &crate::inventory::fetch_request_body(&parents, owner))
+            let response = crate::caps::post_inventory(http, fetch_cap, &crate::inventory::fetch_request_body(&parents, owner))
                 .await
                 .map_err(|_| read_error())?;
             crate::inventory::parse_fetch_response(&response)

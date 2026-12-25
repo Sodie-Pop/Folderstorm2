@@ -36,6 +36,7 @@ pub mod experience;
 pub mod fetch;
 mod fetch_hosts;
 mod fetch_pace;
+mod folderstorm; // Folderstorm: the fork's own network code
 pub mod freeze;
 pub mod god;
 pub mod group_money;
@@ -123,7 +124,7 @@ impl EventSender {
 
 /// Handle owned by the viewer: send commands, poll events.
 pub struct NetClient {
-    rt: tokio::runtime::Runtime,
+    rt: folderstorm::runtime::NetRuntime, // Folderstorm: its end waits 2 s at most
     cmd_tx: mpsc::UnboundedSender<NetCommand>,
     /// Events of the session, each with the time the network side sent it.
     pub events: crossbeam_channel::Receiver<(std::time::Instant, NetEvent)>,
@@ -423,7 +424,7 @@ impl NetClient {
         });
 
         Ok(NetClient {
-            rt,
+            rt: folderstorm::runtime::NetRuntime::new(rt),
             cmd_tx,
             events: ev_rx,
             controls,

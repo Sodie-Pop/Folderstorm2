@@ -22,6 +22,7 @@
 //! ProductInfoRequest (LLProductInfoRequestManager).
 
 use super::{Session, emit};
+use crate::folderstorm::limits; // Folderstorm: the longest wait of a request without its own limit
 use crate::search::{self, DirMessage};
 use crate::types::{NetCommand, NetEvent};
 use aurora_llsd::Llsd;
@@ -72,7 +73,7 @@ impl Session<'_> {
         let http = self.sh.caps_http.clone();
         let events = self.sh.events.clone();
         tokio::spawn(async move {
-            match http.get(&url).header("Accept", "application/llsd+xml").send().await {
+            match limits::get(&http, &url).send().await {
                 Ok(r) if r.status().is_success() => match crate::http_body::read(r, crate::http_body::CAPABILITY_REPLY)
                     .await
                     .ok()
