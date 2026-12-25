@@ -47,8 +47,12 @@ rewrites `fetch.rs` and moves many of the lines cited here.
 | 1 | **Fixed**: a bake without a bake slot goes back in the queue and holds nothing, also during a retry pause |
 | 7 | **Mostly fixed**: retries go back through the queue and its limit. The pause still has no random part |
 | 10i | **Fixed**: a login can be cancelled (`login_cancel.rs`) |
-| 2, 3, 4, 5, 6, 8 | Still there: the code concerned is the same |
-| 9, 10 (the rest) | Not checked against it |
+| 2, 3, 4, 5, 6, 8, 9 | Still there: the code concerned is the same |
+| 10 (the rest) | Not checked against it |
+
+**Finding 2 is also fixed in PR #149** (`folderstorm/event_budget.rs`), for a
+character behind another window. While hibernating, it uses the last frame rate
+from before the sleep, so the budget can still be too small there.
 
 ---
 
@@ -244,12 +248,17 @@ without a limit, on the main thread, both at exit and at logout
 waits with `recv()` for a file still being read.
 
 **Why it matters.** The rest of the exit is carefully limited (1 to 5 s per
-step, `app.rs:8476-8513`), and `tphistory.rs` and `social_history.rs` already
-use limited waits. One stuck disk write still freezes the window at logout.
+step, `app.rs:8476-8513`). One stuck disk write still freezes the window at
+logout.
 
 **Fix.** Implement `Drop` for `NetClient` with `shutdown_timeout(2 s)` (the
-runtime in an `Option`). Replace the joins with one shared helper that waits
-up to 2 s, like `join_or_detach` in `aurora-audio/src/output.rs:210`.
+runtime in an `Option`).
+
+**Leave the joins of the save threads as they are** (corrected: this review
+first proposed to limit them, and wrongly said that `tphistory.rs` does so).
+They wait on purpose, so that the last change is on the disk before the
+account's session ends. `tphistory.rs` waits without limit too, having left an
+earlier 500 ms limit. A limit would swap a rare freeze for lost settings.
 
 ## 7. Asset retries ignore the adaptive limit
 
