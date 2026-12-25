@@ -236,6 +236,28 @@ mod tests {
         }
     }
 
+    /// *Show the setting* and *Set a key* of Help › what the fork adds.
+    #[test]
+    fn every_card_of_the_tour_leads_to_its_row() {
+        use crate::folderstorm::tour::{cards::CARDS, key_link};
+        let ctx = egui::Context::default();
+        let p = crate::theme::Theme::default().palette();
+        let defaults = Settings::default();
+        let mut settings = Settings::default();
+        let links = CARDS
+            .iter()
+            .flat_map(|card| card.setting.map(str::to_owned).into_iter().chain(card.key.map(key_link)));
+        for link in links {
+            let mut st = OptionsUi::default();
+            let mut result = OptionsResult::default();
+            st.open_setting(link.clone());
+            run_ui(&ctx, egui::RawInput::default(), |ui| {
+                count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
+            });
+            assert!(st.go_to.is_some() && st.link_row.is_some(), "{link} opens no row");
+        }
+    }
+
     /// The pages find their Folderstorm rows by the English words, whatever
     /// the language the tests run in.
     #[test]

@@ -817,6 +817,8 @@ pub struct Settings {
     pub folderstorm_jump_box: crate::folderstorm::jump_box::words::Settings,
     // Folderstorm: automatic backups of the account's setup (folderstorm/backup)
     pub folderstorm_backup: crate::folderstorm::backup::Settings,
+    // Folderstorm: the cards seen in Help › what the fork adds (folderstorm/tour)
+    pub folderstorm_tour: crate::folderstorm::tour::Store,
     /// The crosshair in mouselook (ShowCrosshairs; #1166).
     pub crosshair: crate::ui::crosshair::Settings,
     /// Size and appearance of the ordinary mouse pointer.
@@ -3032,6 +3034,7 @@ impl Default for Settings {
             folderstorm_backup: Default::default(),        // Folderstorm: automatic backups
             folderstorm_reminders: Default::default(),     // Folderstorm: event reminders
             folderstorm_left_in_world: Default::default(), // Folderstorm: no-copy items left in-world
+            folderstorm_tour: Default::default(),          // Folderstorm: the cards seen
             crosshair: Default::default(),
             pointer: Default::default(),
             joystick: Default::default(),
@@ -4838,6 +4841,7 @@ impl Settings {
             folderstorm_reminders: old.folderstorm_reminders,   // Folderstorm: event reminders too
             folderstorm_left_in_world: old.folderstorm_left_in_world, // Folderstorm: no-copy items left in-world too
             folderstorm_desktop: old.folderstorm_desktop,       // Folderstorm: the desktop's shortcuts too
+            folderstorm_tour: old.folderstorm_tour,             // Folderstorm: the cards seen stay seen
             // Reset this avatar's hover and transcript folder options while keeping other accounts.
             hover_height_accounts: old.hover_height_accounts,
             hover_height_account: old.hover_height_account,

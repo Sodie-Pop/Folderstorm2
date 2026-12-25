@@ -743,6 +743,7 @@ pub(super) fn window_icon(id: &str) -> &'static str {
         "particle_editor" => "sparkles-filled",
         "fs_event_reminders" => "bell-ringing-filled", // Folderstorm: event reminders
         "fs_left_in_world" => "package",               // Folderstorm: no-copy items left in-world
+        "fs_tour" => "sparkles-filled",                // Folderstorm: what the fork adds
         _ => "layout-grid-filled",
     }
 }
