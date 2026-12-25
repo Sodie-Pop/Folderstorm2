@@ -1216,6 +1216,11 @@ impl PageStore {
         let Some(key) = chain_key(staged.format, staged.levels.iter().map(|l| (l.width, l.height, true)), self.max_dim) else {
             return false;
         };
+        // Folderstorm: a chain kept in memory needs a buffer (folderstorm_kept.rs)
+        if !staged.data.give_buffer(device) {
+            self.refused_for_memory = true;
+            return false;
+        }
         // (its copies are not the journal's: never refused, never fresh)
         let Some((page, layer, _)) = self.target(device, slot, key) else {
             return false;

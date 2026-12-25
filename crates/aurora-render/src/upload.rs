@@ -41,6 +41,10 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+// Folderstorm: a chain the pool has no room for, kept in memory as it is
+#[path = "folderstorm_kept.rs"]
+pub mod folderstorm_kept;
+
 /// Chunks of the pool and their size: 8 × 32 MB (a 2048² texture with its
 /// mips is 22 MB), or 4 × 16 MB on a GPU with little memory.
 const CHUNKS: (usize, u64) = (8, 32 << 20);
@@ -568,7 +572,7 @@ pub fn write_levels(dst: &mut wgpu::WriteOnly<'_, [u8]>, format: TexelFormat, le
 pub struct StagedTexture {
     pub format: TexelFormat,
     pub levels: Vec<StagedLevel>,
-    pub data: Staged,
+    pub data: folderstorm_kept::TextureData, // Folderstorm: was Staged
 }
 
 impl StagedTexture {
@@ -602,7 +606,7 @@ impl StagedTexture {
         Some(StagedTexture {
             format,
             levels,
-            data: staged,
+            data: folderstorm_kept::TextureData::Staged(staged), // Folderstorm
         })
     }
 
@@ -727,8 +731,8 @@ impl UploadQueue {
     /// Copy staged levels into `layer` of a texture array, level `i` of the
     /// chain into mip `i`.
     pub fn copy_to_layer(&mut self, device: &wgpu::Device, staged: &StagedTexture, texture: &wgpu::Texture, layer: u32, count: u32) {
-        let src = staged.data.buffer().clone();
-        let base = staged.data.offset;
+        // Folderstorm: a chain kept in memory has a buffer of its own
+        let Some((src, base)) = staged.data.source() else { return };
         self.copied += staged
             .levels
             .iter()
