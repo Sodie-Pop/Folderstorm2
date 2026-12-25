@@ -8,7 +8,8 @@ networking, memory and crashes are other reviews' subjects and are left out.
 
 - **Reviewed:** `main` at `dac447af`, 2026-12-24. Line numbers are that
   commit's.
-- **Changed:** nothing. This file is the only addition.
+- **Changed since:** see [What was done](#what-was-done). The findings below are
+  kept as they were written, before the fixes.
 - **Paths** are relative to `crates/aurora-viewer/src/` unless they start with
   `crates/`.
 
@@ -72,6 +73,37 @@ viewer.
 
 "Fork" is Folderstorm's own code; "upstream" is Aurora's, where a fix is best
 sent upstream so that merges stay cheap.
+
+## What was done
+
+Each finding was checked again before it was touched. "Before" and "after" are
+medians on the machine described above, for 30,000 / 100,000 / 300,000 items
+unless the line says otherwise. "Left" says what was not worth its change, or
+would need a deep change of Aurora's code.
+
+| # | Status | Before | After | Left |
+|---|---|---|---|---|
+| 1 | Fixed | 67-93 ms a paint at 1120 x 760, about 200 ms at 1920 x 1080 | 5-6 ms and 5-11 ms; under 0.2 ms when nothing changed | Laying out only the chat lines in sight (2 ms at 500 lines) |
+| 2 | Fixed | 38 / 119 / 457 ms a change | 2 / 9 / 34 ms; the environment lists at most once a second | The first opening still sorts everything, once |
+| 3 | Fixed | 35 / 98 / 396 ms a change (Type) | 0.5 / 1.4 / 8 ms | |
+| 4 | Fixed | 62 / 239 ms a frame for "a" (30,000 / 100,000) | 0.2 ms or less | |
+| 5 | Fixed | A file flushed to the disk at every frame of a drag | Written only when a setting the file holds changed | Splitting the settings pass: a deep change of `app.rs`, never measured |
+| 6 | Fixed | 0.9 / 5 / 23 ms a frame | The same scan, at most once a second | |
+| 7 | Fixed | 0.4 / 2.7 / 15 ms a frame for 10 / 100 / 500 entries | 0.2 / 0.2 / 0.4 ms | |
+| 8 | Fixed | One search, for "bob": 7 / 28 / 115 ms, at almost every frame of the load | The same search, at most twice a second past 10,000 entries; what the user changes still shows at once | |
+| 9 | Fixed | Lost by a crash or a forced close | Saved four seconds after the click or key that changed it | |
+| 10 | Fixed | Every item hashed at each poll: 9 / 44 / 161 ms | Only the items that changed | |
+| 11 | In part | Participants panel: 0.6 / 2.7 ms for 200 / 500 people | 0.2 / 0.5 ms | The friends lists: 1 ms at 500 friends; sorting them without copies gained nothing and was taken out |
+| 12 | In part | One scan per frame while the inventory loads | Twice a second: map, places, region restart, AO picker, Director, gesture boards, desktop icons, alert sounds | The texture picker, material editor, texture view, gesture editor and "Move to" decide what may be used from the exact inventory; the Gestures window reads its rows straight from it |
+| 13 | Fixed | Five files written on the interface's thread | A save thread, and a new file that replaces the old one | |
+| 14 | In part | Lists built at every frame | The RLVa and parcel lists only while the window is open | The rest is a few small copies |
+| 15 | In part | 1,000 log rows laid out | The omnifilter's log lays out the rows in sight | `draw_ui`, the synchronisation dot, the skin's dates and the Marketplace filter: small, never measured. The 4 / 5 clamp changes nothing today |
+
+New code is in modules of its own: `folderstorm/kept.rs`, `settings_lists.rs`,
+`cards_in_sight.rs`, `small_files.rs` and `raster.rs`,
+`folderstorm_characters/host/ui/canvas.rs`, `app/folderstorm_autosave.rs`,
+`ui/appearance/add_found.rs` and `ui/inventory/view/follow.rs`. What Aurora's
+files gained is marked `// Folderstorm:`.
 
 ## High impact
 
