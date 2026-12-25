@@ -2575,11 +2575,11 @@ fs-keys-desktop-shortcuts = デスクトップのショートカットを表示�
 fs-keys-desktop-focus = デスクトップにフォーカス
 fs-keys-desktop-taskbar = タスクバーにフォーカス
 
-# Folderstorm: gesture boards (folderstorm/gesture_boards, World › Gesture board…)
-fs-gesture-board-title = ジェスチャーボード
-fs-gesture-board-menu = ジェスチャーボード…
-fs-gesture-board-command = ジェスチャーボード
-fs-gesture-board-help = ボタンをクリックすると、そのジェスチャーまたはサウンドを再生します。サウンドのボタンにはスピーカーが付いています：インベントリからサウンドを再生したときと同じく、周りの全員に聞こえます。アクティブでないジェスチャーは再生時にアクティブになります。再生中のジェスチャーをクリックすると停止します。インベントリからジェスチャー、サウンド、またはフォルダーごと（サブフォルダーも含む）ボードにドラッグするか、「追加」を選びます。ボタンを右クリックすると、名前の変更、色、サイズ、移動、削除ができます（インベントリのアイテムはそのままです）。ボタンを別のボタンにドラッグすると、その前に移動します。Ctrl+F ですべてのボード、またはこのボードだけのボタンを検索します。「オプション」にはボードの管理（新規、名前の変更、複製、削除）とすべてのボタンのサイズがあります。
+# Folderstorm: the action board, first called gesture board (folderstorm/gesture_boards, World › Action board…)
+fs-gesture-board-title = アクションボード
+fs-gesture-board-menu = アクションボード…
+fs-gesture-board-command = アクションボード
+fs-gesture-board-help = ボタンをクリックすると、その内容を 1 回実行します：ジェスチャーやサウンドの再生、ランドマークへのテレポート、チャットの送信、アウトフィットの着用、ワークスペースの適用、ビューアのコマンドの実行。テレポートとアウトフィットは先に確認します。サウンドのボタンにはスピーカーが付いています：インベントリからサウンドを再生したときと同じく、周りの全員に聞こえます。アクティブでないジェスチャーは再生時にアクティブになります。再生中のジェスチャーをクリックすると停止します。インベントリからジェスチャー、サウンド、ランドマーク、アウトフィット、またはフォルダーごと（サブフォルダーのジェスチャーとサウンドも含む）ボードにドラッグするか、プラスをクリックします。HUD にコマンドを送るには、「/1 menu」のようなチャットの文を追加します。ボタンを右クリックすると、テキストや名前の変更、色、サイズ、移動、削除ができます（インベントリのアイテムはそのままです）。ボタンを別のボタンにドラッグすると、その前に移動します。Ctrl+F ですべてのボード、またはこのボードだけのボタンを検索します。「オプション」にはボードの管理（新規、名前の変更、複製、削除）とすべてのボタンのサイズがあります。
 fs-gesture-board-none = ボードなし
 fs-gesture-board-options = オプション
 fs-gesture-board-new = 新しいボード…
@@ -2592,13 +2592,13 @@ fs-gesture-board-move-board-later = ボードを右へ移動
 fs-gesture-board-delete = ボードを削除…
 fs-gesture-board-delete-question = ボード「{ $name }」とその { $count } 個のボタンを削除しますか？ジェスチャーとサウンドはインベントリに残ります。
 fs-gesture-board-name-hint = ボード名
-fs-gesture-board-add = ジェスチャーとサウンドを追加…
-fs-gesture-board-add-tip = ジェスチャーとサウンドを追加
+fs-gesture-board-add = ジェスチャー、サウンド、ランドマークを追加…
+fs-gesture-board-add-tip = ボタンを追加
 fs-gesture-board-add-count = { $count ->
     [0] 追加
    *[other] { $count } 個追加
     }
-fs-gesture-board-add-none = 一致するジェスチャーやサウンドがインベントリにありません。
+fs-gesture-board-add-none = 一致するジェスチャー、サウンド、ランドマークがインベントリにありません。
 fs-gesture-board-gestures = ジェスチャー
 fs-gesture-board-filter = 名前で絞り込む
 fs-gesture-board-on-this-board = すでにこのボードにあります
@@ -2635,19 +2635,19 @@ fs-gesture-board-move-earlier = 前へ移動
 fs-gesture-board-move-later = 後ろへ移動
 fs-gesture-board-show-inventory = インベントリで表示
 fs-gesture-board-remove = ボードから削除
-fs-gesture-board-empty-boards = まだボードがありません。ここをクリックするか、「オプション › 新しいボード…」を選び、インベントリからジェスチャーやサウンドをドラッグしてください。
-fs-gesture-board-empty-tiles = インベントリからジェスチャー、サウンド、またはフォルダーをここへドラッグするか、プラスをクリックしてください。
+fs-gesture-board-empty-boards = まだボードがありません。ここをクリックするか、「オプション › 新しいボード…」を選び、インベントリからジェスチャー、サウンド、ランドマーク、アウトフィットをドラッグしてください。
+fs-gesture-board-empty-tiles = インベントリからジェスチャー、サウンド、ランドマーク、アウトフィット、またはフォルダーをここへドラッグするか、プラスをクリックしてテキスト、ワークスペース、コマンドを追加してください。
 fs-gesture-board-unavailable = 利用不可
 fs-gesture-board-missing = インベントリにありません（削除されたか、まだ読み込まれていません）。
 fs-gesture-board-trash = ごみ箱にあります。
 fs-gesture-board-library = ライブラリにあります：先にインベントリへコピーしてください。
-fs-gesture-board-other = ジェスチャーでもサウンドでもありません。
+fs-gesture-board-other = ジェスチャーでもサウンドでもランドマークでもありません。
 fs-gesture-board-kind-gesture = ジェスチャー
 fs-gesture-board-kind-sound = サウンド：周りの全員に聞こえます。
 fs-gesture-board-blocked-rlva = ジェスチャーは RLVa によりブロックされています。
 fs-gesture-board-blocked-off = ジェスチャーはオフです（ジェスチャーウィンドウ）。
 fs-gesture-board-already = すでにこのボードにあります。
-fs-gesture-board-drop-refused = ボードに置けるのは、インベントリのジェスチャーとサウンドだけです。
+fs-gesture-board-drop-refused = ボードに置けるのは、インベントリのジェスチャー、サウンド、ランドマーク、アウトフィットだけです。
 fs-gesture-board-folder-added = { $count ->
     [0] ボタンは追加されませんでした
    *[other] { $count } 個のボタンを追加しました
@@ -2664,6 +2664,37 @@ fs-gesture-board-error-name = ボードに名前を付けてください。
 fs-gesture-board-error-boards = ボードは最大 { $count } 個です。
 fs-gesture-board-error-tiles = 1 つのボードのボタンは最大 { $count } 個です。
 fs-gesture-board-error-missing = そのボードまたはボタンはもう存在しません。
+fs-gesture-board-landmarks = ランドマーク
+fs-gesture-board-add-text = チャットの文を追加…
+fs-gesture-board-add-outfit = アウトフィットを追加…
+fs-gesture-board-add-workspace = ワークスペースを追加…
+fs-gesture-board-add-command = ビューアのコマンドを追加…
+fs-gesture-board-no-outfit = 一致するアウトフィットがインベントリにありません。
+fs-gesture-board-no-workspace = 一致するワークスペースがありません。ワークスペースは「ワールド › レイアウト › レイアウトとワークスペース…」で保存します。
+fs-gesture-board-no-command = 一致するコマンドがありません。
+fs-gesture-board-text = テキスト
+fs-gesture-board-text-hint = 話す内容、または HUD へのコマンド
+fs-gesture-board-text-help = { $mark } は「人物 › あなたの近く」で選択中の人の名前になります。
+fs-gesture-board-say = 話す
+fs-gesture-board-whisper = ささやく
+fs-gesture-board-shout = 叫ぶ
+fs-gesture-board-channel = チャンネル
+fs-gesture-board-wear-replace = 今の装いと置き換える
+fs-gesture-board-wear-add = 今の装いに追加する
+fs-gesture-board-run = 実行
+fs-gesture-board-no-person = 先に「人物 › あなたの近く」で 1 人を選んでください。このボタンはその人の名前を書きます。
+fs-gesture-board-kind-landmark = ランドマーク：テレポートの前に確認します。
+fs-gesture-board-kind-say = 近くのチャットで話します。
+fs-gesture-board-kind-whisper = 近くのチャットでささやきます。
+fs-gesture-board-kind-shout = 近くのチャットで叫びます。
+fs-gesture-board-kind-channel = チャンネル { $channel } に送信します。
+fs-gesture-board-kind-wear = アウトフィット：確認してから、今の装いと置き換えます。
+fs-gesture-board-kind-add = アウトフィット：確認してから、今の装いに追加します。
+fs-gesture-board-kind-workspace = ワークスペース
+fs-gesture-board-kind-command = ビューアのコマンド
+fs-gesture-board-outfit-gone = このアウトフィットはインベントリにありません。
+fs-gesture-board-workspace-gone = このワークスペースは名前が変更されたか、削除されました。
+fs-gesture-board-command-gone = このバージョンにこのコマンドはありません。
 
 # Folderstorm: workspaces (folderstorm/workspaces/workspace.rs, checkpoint 6)
 fs-switcher-workspaces = ワークスペース
@@ -2892,7 +2923,7 @@ fs-taskbar-spoken-front = { $title }、最前面
 
 # Folderstorm: the account's setup backup (folderstorm/backup, Preferences › Language and updates)
 fs-backup-group = Folderstorm 設定のバックアップ
-fs-backup-intro = このアカウントの Folderstorm 設定を 1 つのファイルに：レイアウトとワークスペース、背景、デスクトップ、インベントリのタブとウィンドウ、ジェスチャーボード、ワールドビューポート、メディアの選択、セッションホストのキャラクター。パスワード、ログイン情報、チャット、メールアドレスは含みません。
+fs-backup-intro = このアカウントの Folderstorm 設定を 1 つのファイルに：レイアウトとワークスペース、背景、デスクトップ、インベントリのタブとウィンドウ、アクションボード、ワールドビューポート、メディアの選択、セッションホストのキャラクター。パスワード、ログイン情報、チャット、メールアドレスは含みません。
 fs-backup-export = エクスポート
 fs-backup-export-help = このプロファイルとログイン中のアカウントの設定を、選んだファイルに書き出します。保管用にも、別の PC への移行にも使えます。
 fs-backup-export-button = エクスポート…
@@ -2926,7 +2957,7 @@ fs-backup-restore-title = 自動バックアップの復元
 fs-backup-from = { $account } のバックアップ、{ $date }、バージョン { $version }。
 fs-backup-newer = 新しいバージョンで作られたファイルです。このバージョンが知っている部分のみインポートできます。
 fs-backup-unknown = そのままにします（このバージョンでは不明）：{ $sections }
-fs-backup-other-account = このバックアップは { $current } ではなく { $account } のものです。ジェスチャーボードは { $account } に保存され、そのアカウントがここでログインすると表示されます。インベントリのフォルダやアイテムはそのアカウントのインベントリにしかありません。
+fs-backup-other-account = このバックアップは { $current } ではなく { $account } のものです。アクションボードは { $account } に保存され、そのアカウントがここでログインすると表示されます。インベントリのフォルダやアイテムはそのアカウントのインベントリにしかありません。
 fs-backup-not-logged-in = ログインしていません：インベントリを指すものはバックアップのアカウント用に保存されます。
 fs-backup-skip-inventory = そのアカウントのインベントリを指すショートカットとタブの項目（{ $count } 件）を除外する
 fs-backup-nothing = このファイルには、このバージョンでインポートできるものがありません。
@@ -2948,7 +2979,7 @@ fs-backup-section-background = ワールドの周りの背景
 fs-backup-section-desktop = 余白のデスクトップ
 fs-backup-section-inventory-tabs = カスタムインベントリタブ
 fs-backup-section-inventory-windows = インベントリウィンドウ（ピンと簡易表示）
-fs-backup-section-gesture-boards = ジェスチャーボード
+fs-backup-section-gesture-boards = アクションボード
 fs-backup-section-viewport = ワールドビューポート
 fs-backup-section-media = メディアの選択
 fs-backup-section-session-host = セッションホストのキャラクター
@@ -2960,7 +2991,7 @@ fs-backup-note-desktop-inventory = 別のアカウントのフォルダショー
 fs-backup-note-desktop-there = { $count } 件のショートカットはすでにデスクトップにありました。
 fs-backup-note-tabs-inventory = 別のアカウントのフォルダとアイテム（{ $count } 件）をタブから除外しました。
 fs-backup-note-windows-inventory = フォルダウィンドウのモード（{ $count } 件）を除外しました。
-fs-backup-note-boards-inventory = ジェスチャーボードを除外しました：ボタンは別のアカウントのインベントリのアイテムです。
+fs-backup-note-boards-inventory = アクションボードを除外しました：ボタンは別のアカウントのインベントリのアイテムです。
 fs-search-backup = バックアップ エクスポート インポート 復元 保存 コピー 移行 設定 プロファイル 取り消し backup export import restore
 
 # Folderstorm: chat image upload (folderstorm/chat_upload, Preferences › Chat › Image uploads)

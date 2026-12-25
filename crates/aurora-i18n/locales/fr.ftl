@@ -2731,11 +2731,11 @@ fs-keys-desktop-shortcuts = Afficher ou masquer les raccourcis du bureau
 fs-keys-desktop-focus = Donner le clavier au bureau
 fs-keys-desktop-taskbar = Donner le clavier à la barre des tâches
 
-# Folderstorm: gesture boards (folderstorm/gesture_boards, World › Gesture board…)
-fs-gesture-board-title = Tableau de gestes
-fs-gesture-board-menu = Tableau de gestes…
-fs-gesture-board-command = Tableau de gestes
-fs-gesture-board-help = Cliquez sur un bouton pour jouer son geste ou son son. Le bouton d'un son porte un haut-parleur : tout le monde autour l'entend, comme un son joué depuis l'inventaire. Un geste inactif est activé quand il est joué ; un clic sur un geste en cours l'arrête. Glissez des gestes, des sons ou des dossiers entiers (avec leurs sous-dossiers) de l'inventaire sur le tableau, ou choisissez Ajouter. Clic droit sur un bouton pour le renommer, le colorer, le redimensionner, le déplacer ou le retirer (l'objet de l'inventaire reste tel quel). Glissez un bouton sur un autre pour le placer avant lui. Ctrl+F cherche des boutons sur tous les tableaux, ou sur ce tableau seulement. Options regroupe les tableaux (nouveau, renommer, dupliquer, supprimer) et la taille de tous les boutons.
+# Folderstorm: the action board, first called gesture board (folderstorm/gesture_boards, World › Action board…)
+fs-gesture-board-title = Tableau d'actions
+fs-gesture-board-menu = Tableau d'actions…
+fs-gesture-board-command = Tableau d'actions
+fs-gesture-board-help = Cliquez sur un bouton pour faire ce qu'il contient, une fois : jouer un geste ou un son, se téléporter à un repère, envoyer une ligne de chat, porter une tenue, appliquer un espace de travail ou lancer une commande du viewer. Les téléportations et les tenues demandent confirmation. Le bouton d'un son porte un haut-parleur : tout le monde autour l'entend, comme un son joué depuis l'inventaire. Un geste inactif est activé quand il est joué ; un clic sur un geste en cours l'arrête. Glissez des gestes, des sons, des repères, des tenues ou des dossiers entiers (avec les gestes et les sons de leurs sous-dossiers) de l'inventaire sur le tableau, ou cliquez sur le plus. Pour envoyer une commande à un HUD, ajoutez une ligne de chat comme /1 menu. Clic droit sur un bouton pour changer son texte, le renommer, le colorer, le redimensionner, le déplacer ou le retirer (l'objet de l'inventaire reste tel quel). Glissez un bouton sur un autre pour le placer avant lui. Ctrl+F cherche des boutons sur tous les tableaux, ou sur ce tableau seulement. Options regroupe les tableaux (nouveau, renommer, dupliquer, supprimer) et la taille de tous les boutons.
 fs-gesture-board-none = Aucun tableau
 fs-gesture-board-options = Options
 fs-gesture-board-new = Nouveau tableau…
@@ -2751,14 +2751,14 @@ fs-gesture-board-delete-question = { $count ->
    *[other] Supprimer le tableau « { $name } » et ses { $count } boutons ? Les gestes et les sons restent dans votre inventaire.
     }
 fs-gesture-board-name-hint = Nom du tableau
-fs-gesture-board-add = Ajouter des gestes et des sons…
-fs-gesture-board-add-tip = Ajouter des gestes et des sons
+fs-gesture-board-add = Ajouter des gestes, des sons et des repères…
+fs-gesture-board-add-tip = Ajouter des boutons
 fs-gesture-board-add-count = { $count ->
     [0] Ajouter
     [one] Ajouter { $count }
    *[other] Ajouter { $count }
     }
-fs-gesture-board-add-none = Aucun geste ni son de votre inventaire ne correspond.
+fs-gesture-board-add-none = Aucun geste, son ni repère de votre inventaire ne correspond.
 fs-gesture-board-gestures = Gestes
 fs-gesture-board-filter = Filtrer par nom
 fs-gesture-board-on-this-board = Déjà sur ce tableau
@@ -2799,19 +2799,19 @@ fs-gesture-board-move-earlier = Déplacer avant
 fs-gesture-board-move-later = Déplacer après
 fs-gesture-board-show-inventory = Afficher dans l'inventaire
 fs-gesture-board-remove = Retirer du tableau
-fs-gesture-board-empty-boards = Aucun tableau pour l'instant. Cliquez ici, ou choisissez Options › Nouveau tableau…, puis glissez-y des gestes et des sons de l'inventaire.
-fs-gesture-board-empty-tiles = Glissez ici des gestes, des sons ou des dossiers entiers de l'inventaire, ou cliquez sur le plus.
+fs-gesture-board-empty-boards = Aucun tableau pour l'instant. Cliquez ici, ou choisissez Options › Nouveau tableau…, puis glissez-y des gestes, des sons, des repères et des tenues de l'inventaire.
+fs-gesture-board-empty-tiles = Glissez ici des gestes, des sons, des repères, des tenues ou des dossiers entiers de l'inventaire, ou cliquez sur le plus pour un texte, un espace de travail ou une commande.
 fs-gesture-board-unavailable = Indisponible
 fs-gesture-board-missing = Absent de votre inventaire (supprimé, ou pas encore chargé).
 fs-gesture-board-trash = Dans la corbeille.
 fs-gesture-board-library = Dans la bibliothèque : copiez-le d'abord dans votre inventaire.
-fs-gesture-board-other = Ni un geste ni un son.
+fs-gesture-board-other = Ni un geste, ni un son, ni un repère.
 fs-gesture-board-kind-gesture = Geste
 fs-gesture-board-kind-sound = Son : tout le monde autour l'entend.
 fs-gesture-board-blocked-rlva = Les gestes sont bloqués par RLVa.
 fs-gesture-board-blocked-off = Les gestes sont désactivés (fenêtre Gestes).
 fs-gesture-board-already = Déjà sur ce tableau.
-fs-gesture-board-drop-refused = Seuls les gestes et les sons de votre inventaire peuvent aller sur un tableau.
+fs-gesture-board-drop-refused = Seuls les gestes, les sons, les repères et les tenues de votre inventaire peuvent aller sur un tableau.
 fs-gesture-board-folder-added = { $count ->
     [0] Aucun bouton ajouté
     [one] { $count } bouton ajouté
@@ -2841,6 +2841,37 @@ fs-gesture-board-error-name = Donnez un nom au tableau.
 fs-gesture-board-error-boards = { $count } tableaux au plus.
 fs-gesture-board-error-tiles = { $count } boutons au plus sur un tableau.
 fs-gesture-board-error-missing = Ce tableau ou ce bouton n'existe plus.
+fs-gesture-board-landmarks = Repères
+fs-gesture-board-add-text = Ajouter une ligne de chat…
+fs-gesture-board-add-outfit = Ajouter une tenue…
+fs-gesture-board-add-workspace = Ajouter un espace de travail…
+fs-gesture-board-add-command = Ajouter une commande du viewer…
+fs-gesture-board-no-outfit = Aucune tenue de votre inventaire ne correspond.
+fs-gesture-board-no-workspace = Aucun espace de travail ne correspond. On les enregistre dans Monde › Dispositions › Dispositions et espaces de travail…
+fs-gesture-board-no-command = Aucune commande ne correspond.
+fs-gesture-board-text = Texte
+fs-gesture-board-text-hint = Ce qu'il faut dire, ou une commande de HUD
+fs-gesture-board-text-help = { $mark } devient le nom de la personne sélectionnée dans Personnes › Près de vous.
+fs-gesture-board-say = Dire
+fs-gesture-board-whisper = Chuchoter
+fs-gesture-board-shout = Crier
+fs-gesture-board-channel = Canal
+fs-gesture-board-wear-replace = Remplacer ce que je porte
+fs-gesture-board-wear-add = Ajouter à ce que je porte
+fs-gesture-board-run = Lancer
+fs-gesture-board-no-person = Sélectionnez d'abord une personne dans Personnes › Près de vous : ce bouton écrit son nom.
+fs-gesture-board-kind-landmark = Repère : demande confirmation avant la téléportation.
+fs-gesture-board-kind-say = Dit dans le chat à proximité.
+fs-gesture-board-kind-whisper = Chuchoté dans le chat à proximité.
+fs-gesture-board-kind-shout = Crié dans le chat à proximité.
+fs-gesture-board-kind-channel = Envoyé sur le canal { $channel }.
+fs-gesture-board-kind-wear = Tenue : demande confirmation, puis remplace ce que vous portez.
+fs-gesture-board-kind-add = Tenue : demande confirmation, puis l'ajoute à ce que vous portez.
+fs-gesture-board-kind-workspace = Espace de travail
+fs-gesture-board-kind-command = Commande du viewer
+fs-gesture-board-outfit-gone = Cette tenue n'est plus dans votre inventaire.
+fs-gesture-board-workspace-gone = Cet espace de travail a été renommé ou supprimé.
+fs-gesture-board-command-gone = Cette version n'a pas cette commande.
 
 # Folderstorm: workspaces (folderstorm/workspaces/workspace.rs, checkpoint 6)
 fs-switcher-workspaces = Espaces de travail
@@ -3134,7 +3165,7 @@ fs-taskbar-spoken-front = { $title }, au premier plan
 
 # Folderstorm: the account's setup backup (folderstorm/backup, Preferences › Language and updates)
 fs-backup-group = Sauvegarde de la configuration Folderstorm
-fs-backup-intro = Un seul fichier avec la configuration Folderstorm de ce compte : dispositions et espaces de travail, fonds, bureau, onglets et fenêtres de l'inventaire, tableaux de gestes, zone du monde, choix des médias et personnages de l'hôte de session. Jamais de mots de passe, d'identifiants, de discussions ni d'adresses e-mail.
+fs-backup-intro = Un seul fichier avec la configuration Folderstorm de ce compte : dispositions et espaces de travail, fonds, bureau, onglets et fenêtres de l'inventaire, tableaux d'actions, zone du monde, choix des médias et personnages de l'hôte de session. Jamais de mots de passe, d'identifiants, de discussions ni d'adresses e-mail.
 fs-backup-export = Exporter
 fs-backup-export-help = Écrit la configuration de ce profil et du compte connecté dans un fichier de votre choix, à garder ou à emporter sur un autre PC.
 fs-backup-export-button = Exporter…
@@ -3171,7 +3202,7 @@ fs-backup-restore-title = Restaurer une sauvegarde automatique
 fs-backup-from = Sauvegarde de { $account }, { $date }, version { $version }.
 fs-backup-newer = Faite par une version plus récente : seules les parties connues de cette version peuvent être importées.
 fs-backup-unknown = Laissées de côté (cette version ne les connaît pas) : { $sections }
-fs-backup-other-account = Cette sauvegarde est celle de { $account }, pas de { $current }. Ses tableaux de gestes restent à { $account } et s'affichent quand ce compte se connecte ici ; les dossiers et objets de l'inventaire n'existent que dans l'inventaire de ce compte.
+fs-backup-other-account = Cette sauvegarde est celle de { $account }, pas de { $current }. Ses tableaux d'actions restent à { $account } et s'affichent quand ce compte se connecte ici ; les dossiers et objets de l'inventaire n'existent que dans l'inventaire de ce compte.
 fs-backup-not-logged-in = Non connecté : ce qui pointe vers un inventaire est gardé pour le compte de la sauvegarde.
 fs-backup-skip-inventory = { $count ->
         [one] Laisser de côté le raccourci ou l'entrée d'onglet qui pointe vers l'inventaire de ce compte
@@ -3199,7 +3230,7 @@ fs-backup-section-background = Fond autour du monde
 fs-backup-section-desktop = Bureau dans les marges
 fs-backup-section-inventory-tabs = Onglets d'inventaire personnalisés
 fs-backup-section-inventory-windows = Fenêtres d'inventaire (épingle et mode discret)
-fs-backup-section-gesture-boards = Tableaux de gestes
+fs-backup-section-gesture-boards = Tableaux d'actions
 fs-backup-section-viewport = Zone du monde
 fs-backup-section-media = Choix des médias
 fs-backup-section-session-host = Personnages de l'hôte de session
@@ -3235,7 +3266,7 @@ fs-backup-note-windows-inventory = { $count ->
         [one] Le mode d'une fenêtre de dossier a été laissé de côté.
        *[other] Les modes de { $count } fenêtres de dossiers ont été laissés de côté.
     }
-fs-backup-note-boards-inventory = Tableaux de gestes laissés de côté : leurs boutons sont des objets de l'inventaire d'un autre compte.
+fs-backup-note-boards-inventory = Tableaux d'actions laissés de côté : leurs boutons sont des objets de l'inventaire d'un autre compte.
 fs-search-backup = sauvegarde sauvegarder exporter importer restaurer copier transférer migrer configuration profil annuler
 
 # Folderstorm: chat image upload (folderstorm/chat_upload, Preferences › Chat › Image uploads)

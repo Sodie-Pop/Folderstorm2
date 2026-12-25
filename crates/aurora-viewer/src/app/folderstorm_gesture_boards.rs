@@ -7,12 +7,21 @@
 //! activated, loaded, played, or stopped when it is playing; RLVa
 //! `@sendgesture` checked in `gesture_play`), a sound as the inventory's
 //! double-click does (`InvAction::TriggerSound`: `send_sound_trigger`, heard
-//! in the world, as LLSoundBridge's "sound_play").
+//! in the world, as LLSoundBridge's "sound_play"), a line of chat as one
+//! typed in the nearby chat (`send_local_chat`, RLVa included), a landmark,
+//! an outfit and a command as a shortcut of the margins' desktop does
+//! (`folderstorm_desktop.rs`: the same questions and the same gates), a
+//! workspace as World › Layouts does.
 
 use super::*;
+use crate::folderstorm::gesture_boards::store::{Act, NAME_MARK, To};
 use crate::folderstorm::gesture_boards::{self as boards, Facts, Kind, Request};
+use crate::world::notice_topics::Topic;
 use std::collections::BTreeSet;
 use uuid::Uuid;
+
+/// A chat line holds this many bytes (MAX_MSG_STR_LEN).
+const MAX_CHAT: usize = 1023;
 
 /// What the app keeps for the boards between frames (egui's memory).
 #[derive(Clone, Default)]
@@ -33,11 +42,11 @@ fn glue_id() -> egui::Id {
 
 impl App {
     /// In the interface's pass, after the Gestures window.
-    pub(super) fn folderstorm_gesture_boards(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
+    pub(super) fn folderstorm_gesture_boards(&mut self, ctx: &egui::Context, p: &crate::theme::Palette, a: &mut UiActions) {
         let mut glue: Glue = ctx.data_mut(|d| std::mem::take(d.get_temp_mut_or_default::<Glue>(glue_id())));
         self.gesture_boards_demo(ctx, &mut glue);
         if boards::is_open(ctx) {
-            self.gesture_boards_frame(ctx, p, &mut glue);
+            self.gesture_boards_frame(ctx, p, a, &mut glue);
         }
         // saved once the pointer is up (a slider being dragged changes the
         // boards at every frame), as the inventory's preferences are
@@ -48,7 +57,7 @@ impl App {
         ctx.data_mut(|d| d.insert_temp(glue_id(), glue));
     }
 
-    fn gesture_boards_frame(&mut self, ctx: &egui::Context, p: &crate::theme::Palette, glue: &mut Glue) {
+    fn gesture_boards_frame(&mut self, ctx: &egui::Context, p: &crate::theme::Palette, a: &mut UiActions, glue: &mut Glue) {
         let agent = self.world.agent_id;
         let blocked = if self.world.rlva.has("sendgesture") {
             Some(aurora_i18n::tr!("fs-gesture-board-blocked-rlva"))
@@ -57,12 +66,16 @@ impl App {
         } else {
             None
         };
+        let desktop = self.desktop_facts(ctx);
+        let workspaces = self.board_workspaces();
         let manager = &self.gesture_state.manager;
         let playing = |id: Uuid| manager.is_playing(id);
         let facts = Facts {
             inv: &self.world.inventory,
             playing: &playing,
             gestures_blocked: blocked,
+            workspaces: &workspaces,
+            desktop,
         };
         let account = self.settings.folderstorm_gesture_boards.accounts.entry(agent).or_default();
         let before = account.clone();
@@ -79,6 +92,7 @@ impl App {
                 .boards
                 .iter()
                 .flat_map(|b| b.tiles.iter().map(|t| t.item))
+                .filter(|id| !id.is_nil())
                 .filter(|id| !self.world.inventory.items.contains_key(id))
                 .filter(|id| glue.fetched.insert(*id))
                 .collect();
@@ -90,7 +104,79 @@ impl App {
             }
         }
         for request in requests {
-            self.gesture_board_request(request);
+            if let Request::Do(Act::Command { id }) = &request {
+                // behind its button's gates (`targets::command_gate`)
+                let action = folderstorm_desktop::run(ctx, id, &desktop, &mut self.panels);
+                if !matches!(action, BarAction::None) {
+                    a.bar = action;
+                }
+            } else {
+                self.gesture_board_request(request);
+            }
+        }
+    }
+
+    /// The workspaces that can be applied, by name.
+    fn board_workspaces(&self) -> Vec<String> {
+        use crate::folderstorm::workspaces::workspace::Record;
+        let records = &self.settings.folderstorm_workspaces.workspaces;
+        records
+            .iter()
+            .filter_map(|record| match record {
+                Record::Workspace(workspace) => Some(workspace.name.clone()),
+                Record::Kept(_) => None,
+            })
+            .collect()
+    }
+
+    /// The line of a text tile with the person selected in it, or why it
+    /// is not sent.
+    fn board_line(&self, text: &str) -> Result<String, &'static str> {
+        if !text.contains(NAME_MARK) {
+            return Ok(text.to_owned());
+        }
+        // (one person: with several selected, which one is meant?)
+        let [person] = self.people_ui.radar_selected[..] else {
+            return Err(aurora_i18n::tr!("fs-gesture-board-no-person"));
+        };
+        if !self.world.rlva_can_name(person) {
+            return Err(aurora_i18n::tr!("rlva-blocked"));
+        }
+        let mut line = text.replace(NAME_MARK, &self.world.social.display_name_of(&person));
+        line.truncate(line.floor_char_boundary(MAX_CHAT));
+        Ok(line)
+    }
+
+    /// What a tile without an inventory item does (a command is run by
+    /// `gesture_boards_frame`).
+    fn board_act(&mut self, act: Act) {
+        match act {
+            Act::Text { text, to } => match self.board_line(&text) {
+                Ok(message) => {
+                    use aurora_net::ChatType;
+                    let (channel, chat_type) = match to {
+                        To::Say => (0, ChatType::Normal),
+                        To::Whisper => (0, ChatType::Whisper),
+                        To::Shout => (0, ChatType::Shout),
+                        To::Channel(channel) => (channel, ChatType::Normal),
+                    };
+                    self.send_local_chat(ui::chat::OutgoingChat {
+                        message,
+                        channel,
+                        chat_type,
+                    });
+                }
+                Err(why) => self.world.system_notice(why, Topic::Warning),
+            },
+            Act::Outfit { folder, add } => {
+                let no_inventory = self.world.rlva.has("showinv");
+                self.desktop_wear_outfit(folder, add, no_inventory);
+            }
+            Act::Workspace { name } => {
+                use crate::folderstorm::workspaces::menu;
+                menu::ask(&self.egui_ctx, menu::Request::ApplyWorkspace(name));
+            }
+            Act::Command { .. } => {}
         }
     }
 
@@ -116,6 +202,18 @@ impl App {
                     self.apply_inventory_action(crate::ui::inventory::InvAction::TriggerSound(asset));
                 }
             }
+            // asked first, as from the margins' desktop
+            Request::Play {
+                original,
+                kind: Kind::Landmark,
+            } => {
+                let facts = self.desktop_facts(&self.egui_ctx.clone());
+                let no_inventory = self.world.rlva.has("showinv");
+                self.desktop_open_item(original, &facts, no_inventory);
+            }
+            // (the other kinds have no item: `Request::Do`)
+            Request::Play { .. } => {}
+            Request::Do(act) => self.board_act(act),
             Request::ShowInventory(id) => {
                 self.inventory_ui.show_original(&self.world.inventory, id);
                 self.panels.inventory = true;
@@ -183,6 +281,9 @@ impl App {
             if mode == "search" {
                 account.search_current = false;
             }
+            if mode == "actions" {
+                account.selected = account.boards.iter().find(|b| b.name == "Actions").map(|b| b.id);
+            }
             let area = crate::ui::layout::work_area(ctx);
             let size = if mode == "pages" {
                 egui::vec2(300.0, 150.0)
@@ -203,6 +304,8 @@ impl App {
                 inv: &self.world.inventory,
                 playing: &playing,
                 gestures_blocked: None,
+                workspaces: &[],
+                desktop: Default::default(),
             };
             let account = self
                 .settings
@@ -440,6 +543,23 @@ fn demo_account(full_names: bool) -> boards::store::Account {
     }
     if let Ok(party) = account.new_board("Party") {
         let _ = account.add_items(party, &[sounds[2], sounds[1], gestures[6], gestures[7]], None);
+    }
+    if let Ok(actions) = account.new_board("Actions") {
+        let text = |text: &str, to| Act::Text { text: text.into(), to };
+        let _ = account.add_items(actions, &[gestures[0], sounds[0], Uuid::from_u128(8120)], None);
+        for act in [
+            text("Welcome to the club, {name}!", To::Say),
+            text("/1 menu", To::Say),
+            text("lights on", To::Channel(77)),
+            Act::Outfit {
+                folder: Uuid::from_u128(702),
+                add: false,
+            },
+            Act::Workspace { name: "Building".into() },
+            Act::Command { id: "minimap".into() },
+        ] {
+            let _ = account.add_act(actions, act, None);
+        }
     }
     account.selected = Some(greetings);
     account

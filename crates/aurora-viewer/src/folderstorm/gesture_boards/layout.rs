@@ -8,25 +8,25 @@
 //! shown is drawn. A tile larger than the window is drawn at the window's
 //! size, without changing its stored size.
 
-use super::store::{Account, Board};
+use super::store::{Account, Board, Tile};
 use egui::{Rect, Vec2, pos2, vec2};
-use uuid::Uuid;
 
 /// Space between two tiles, in points.
 pub const GAP: f32 = 4.0;
 /// Room on each side of a tile's label, in points.
 pub const PAD: f32 = 6.0;
-/// Room taken by a sound's speaker at the end of its tile, in points.
+/// Room taken by the mark at the end of a tile (a sound's speaker, a
+/// landmark's pin…), in points.
 pub const SPEAKER: f32 = 14.0;
 
 /// The width of a tile on `board` whose label is `label` points wide:
 /// its size (its own, else the board's), or with "Show full names" as wide
-/// as its whole label (and its speaker), never narrower than its size,
+/// as its whole label (and its mark), never narrower than its size,
 /// never wider than `room` (the board's width).
-pub fn tile_width(board: &Board, size: [f32; 2], label: f32, sound: bool, room: f32) -> f32 {
+pub fn tile_width(board: &Board, size: [f32; 2], label: f32, mark: bool, room: f32) -> f32 {
     let base = size[0];
     let wanted = if board.full_names {
-        base.max(label + 2.0 * PAD + if sound { SPEAKER } else { 0.0 })
+        base.max(label + 2.0 * PAD + if mark { SPEAKER } else { 0.0 })
     } else {
         base
     };
@@ -100,9 +100,15 @@ pub struct Hit {
 
 /// The tiles whose label or item name holds `query` (letter case aside),
 /// on the board `current` only when `current_only`, else on every board,
-/// the current one first. `name` gives an item's name in the inventory
-/// (None when it is not there). An empty query finds nothing.
-pub fn search(account: &Account, query: &str, current: Option<u32>, current_only: bool, name: impl Fn(Uuid) -> Option<String>) -> Vec<Hit> {
+/// the current one first. `name` gives what the tile is without a label
+/// of its own (None when it is not there). An empty query finds nothing.
+pub fn search(
+    account: &Account,
+    query: &str,
+    current: Option<u32>,
+    current_only: bool,
+    name: impl Fn(&Tile) -> Option<String>,
+) -> Vec<Hit> {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
         return Vec::new();
@@ -116,7 +122,7 @@ pub fn search(account: &Account, query: &str, current: Option<u32>, current_only
     for board in boards {
         for tile in &board.tiles {
             let in_label = tile.label.as_ref().is_some_and(|l| l.to_lowercase().contains(&query));
-            if in_label || name(tile.item).is_some_and(|n| n.to_lowercase().contains(&query)) {
+            if in_label || name(tile).is_some_and(|n| n.to_lowercase().contains(&query)) {
                 hits.push(Hit {
                     board: board.id,
                     tile: tile.id,

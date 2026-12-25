@@ -91,7 +91,7 @@ fn dirty_id() -> egui::Id {
 /// Runs the command `id` as its toolbar button does, behind the button's
 /// gates (`targets::command_gate`, checked again here: what greys it may
 /// have changed since the shortcut was drawn). The action for the app.
-fn run(ctx: &egui::Context, id: &str, facts: &Facts, panels: &mut ui::Panels) -> BarAction {
+pub(super) fn run(ctx: &egui::Context, id: &str, facts: &Facts, panels: &mut ui::Panels) -> BarAction {
     if targets::command_gate(id, facts).is_err() {
         return BarAction::None;
     }
@@ -178,7 +178,7 @@ impl App {
                 }
                 Request::OpenItem(item) => self.desktop_open_item(item, &facts, no_inventory),
                 Request::TakeOff(item) => self.desktop_take_off(item, no_inventory),
-                Request::WearOutfit(outfit) => self.desktop_wear_outfit(outfit, no_inventory),
+                Request::WearOutfit(outfit) => self.desktop_wear_outfit(outfit, false, no_inventory),
                 Request::ShowItem(item) => {
                     // (show_item_original refuses under @showinv)
                     if no_inventory {
@@ -220,7 +220,7 @@ impl App {
     /// Opens the item of a shortcut as the Inventory opens its kind
     /// (`targets::item_open`, checked again here: what greys it may have
     /// changed since the shortcut was drawn). What cannot open says why.
-    fn desktop_open_item(&mut self, item: Uuid, facts: &Facts, no_inventory: bool) {
+    pub(super) fn desktop_open_item(&mut self, item: Uuid, facts: &Facts, no_inventory: bool) {
         let wearing = self.desktop_wearing_now(true);
         match targets::item_open_worn(&self.world.inventory, item, facts, Some(&wearing), no_inventory) {
             // LLLandmarkBridgeAction::doIt: TeleportFromLandmark asks first
@@ -306,11 +306,12 @@ impl App {
     /// of the Inventory's menu is (`targets::outfit_open`), then asked
     /// through outfit safety; only its answer wears
     /// (`InvAction::Appearance(WearContents)`, from the Inventory's pass,
-    /// to `apply_appearance_action`, where RLVa is checked again).
-    fn desktop_wear_outfit(&mut self, outfit: Uuid, no_inventory: bool) {
+    /// to `apply_appearance_action`, where RLVa is checked again). With
+    /// `add` (a tile of the action board), as *Add to Current Outfit* is.
+    pub(super) fn desktop_wear_outfit(&mut self, outfit: Uuid, add: bool, no_inventory: bool) {
         let wearing = self.desktop_wearing_now(false);
         match targets::outfit_open(&self.world.inventory, outfit, Some(&wearing), no_inventory) {
-            Ok(()) => self.inventory_ui.folderstorm_ask_outfit(outfit),
+            Ok(()) => self.inventory_ui.folderstorm_ask_outfit(outfit, add),
             Err(why) => {
                 // what it holds is asked for, as the Inventory's menu
                 // does when it opens on a folder not loaded yet
@@ -408,7 +409,7 @@ impl App {
 
     /// What greys a toolbar button this frame: the facts the toolbar's row
     /// reads (`ui::bars`), from where the app puts them.
-    fn desktop_facts(&self, ctx: &egui::Context) -> Facts {
+    pub(super) fn desktop_facts(&self, ctx: &egui::Context) -> Facts {
         use crate::folderstorm::workspaces::toolbar;
         Facts {
             photo_roll_empty: self.toolbar_ui.photo_roll_empty,
