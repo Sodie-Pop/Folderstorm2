@@ -995,7 +995,7 @@ impl Window_ {
                 .corner_radius(ui.visuals().window_corner_radius)
                 .show(&mut ui, |ui| {
                     ui.set_width(ui.available_width());
-                    egui::ScrollArea::vertical()
+                    crate::ui::scroll_area::ScrollArea::vertical()
                         .id_salt((
                             "folderstorm-monitor-lines",
                             seat,
@@ -1202,7 +1202,7 @@ impl Window_ {
         let mut ui = child(ui, room, Vec2::new(8.0, 6.0));
         let spec = self.seat_spec(seat);
         let defaults = self.host.desk.monitors().defaults;
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt(("folderstorm-monitor-options", seat))
             .auto_shrink([false, false])
             .show(&mut ui, |ui| {

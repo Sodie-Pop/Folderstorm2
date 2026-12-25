@@ -404,7 +404,7 @@ pub(super) fn window(ctx: &egui::Context, p: &Palette, desktop: &Desktop, env: &
             if found.is_empty() {
                 note(ui, p, tr!("fs-desktop-style-texture-none"));
             } else {
-                egui::ScrollArea::vertical()
+                crate::ui::scroll_area::ScrollArea::vertical()
                     .id_salt("folderstorm_desktop_icon_textures")
                     .max_height(160.0)
                     .auto_shrink([false, true])

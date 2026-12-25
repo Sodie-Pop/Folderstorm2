@@ -223,7 +223,7 @@ impl ChatPanel {
             .corner_radius(ui.visuals().window_corner_radius)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                egui::ScrollArea::vertical()
+                crate::ui::scroll_area::ScrollArea::vertical()
                     .id_salt(("folderstorm-chat-lines", self.tab == Tab::All, target))
                     .auto_shrink([false, false])
                     .max_height(room - 20.0)
