@@ -38,6 +38,10 @@ pub(super) fn complete(ui: &egui::Ui, output: &mut egui::text_edit::TextEditOutp
     if !prefix.starts_with('/') || prefix.chars().count() < 2 {
         return;
     }
+    // Folderstorm: the jump box's words stay as typed, not completed to a gesture
+    if crate::folderstorm::jump_box::words::typed(ui.ctx(), prefix) {
+        return;
+    }
     let Some(completed) = gestures.complete(prefix) else {
         // no gesture: "/w" and "/sh" become "/whisper " and "/shout ", the
         // caret after the space, nothing selected (matchChatTypeTrigger)

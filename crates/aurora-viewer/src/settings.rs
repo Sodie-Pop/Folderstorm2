@@ -789,6 +789,8 @@ pub struct Settings {
     pub folderstorm_gesture_boards: crate::folderstorm::gesture_boards::store::Store,
     // Folderstorm: the margins' desktop (folderstorm/desktop)
     pub folderstorm_desktop: crate::folderstorm::desktop::Desktop,
+    // Folderstorm: the jump box's chat words (folderstorm/jump_box)
+    pub folderstorm_jump_box: crate::folderstorm::jump_box::words::Settings,
     // Folderstorm: automatic backups of the account's setup (folderstorm/backup)
     pub folderstorm_backup: crate::folderstorm::backup::Settings,
     /// The crosshair in mouselook (ShowCrosshairs; #1166).
@@ -2960,8 +2962,9 @@ impl Default for Settings {
             folderstorm_workspaces: Default::default(),  // Folderstorm: layouts
             // Folderstorm: gesture boards
             folderstorm_gesture_boards: Default::default(),
-            folderstorm_desktop: Default::default(), // Folderstorm: the margins' desktop
-            folderstorm_backup: Default::default(),  // Folderstorm: automatic backups
+            folderstorm_desktop: Default::default(),  // Folderstorm: the margins' desktop
+            folderstorm_jump_box: Default::default(), // Folderstorm: the jump box
+            folderstorm_backup: Default::default(),   // Folderstorm: automatic backups
             crosshair: Default::default(),
             pointer: Default::default(),
             joystick: Default::default(),

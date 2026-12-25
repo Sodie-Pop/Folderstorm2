@@ -263,6 +263,7 @@ mod folders;
 mod folderstorm_desktop; // Folderstorm: the margins' desktop (folderstorm/desktop)
 mod folderstorm_folder_upload; // Folderstorm: folder upload (folderstorm/folder_upload)
 mod folderstorm_gesture_boards; // Folderstorm: gesture boards (folderstorm/gesture_boards)
+mod folderstorm_jump_box; // Folderstorm: the jump box (folderstorm/jump_box)
 mod folderstorm_viewport;
 mod folderstorm_workspaces; // Folderstorm: layouts (folderstorm/workspaces)
 mod hover_pick;
@@ -18674,7 +18675,10 @@ impl App {
         // the line first, then the typing stop it brings (sendChat, then
         // stopTyping)
         if let Some(c) = a.chat {
-            self.send_local_chat(c);
+            // Folderstorm: /j and /jump open the jump box, and are never sent
+            if c.channel != 0 || !self.folderstorm_jump_line(&c.message, true) {
+                self.send_local_chat(c);
+            }
         }
         self.update_local_typing();
         for cmd in a.typing {
@@ -18687,6 +18691,10 @@ impl App {
             self.ask_sysinfo(to, true);
         }
         for (to, mut text) in a.ims {
+            // Folderstorm: /j and /jump open the jump box, and are never sent
+            if self.folderstorm_jump_line(&text, false) {
+                continue;
+            }
             // FSFloaterIM::sendMsg: "/sysinfo" in a 1:1 conversation sends
             // the system information instead of the line
             if text.starts_with("/sysinfo") && !self.world.is_group_session(&to) {
@@ -23235,6 +23243,7 @@ impl App {
                 timed!("show_gestures", self.show_gestures(&ctx, &p));
                 self.folderstorm_gesture_boards(&ctx, &p); // Folderstorm: gesture boards
                 self.folderstorm_desktop(&ctx, &p, &mut a); // Folderstorm: the margins' desktop
+                self.folderstorm_jump_box(&ctx, &p, &mut a); // Folderstorm: the jump box
                 timed!("show_texture_library", self.show_texture_library(&ctx, &p));
                 // the dual-panel layout, from the toolbar or the window's button
                 self.settings.inventory.dual_panel = self.panels.inventory_dual;

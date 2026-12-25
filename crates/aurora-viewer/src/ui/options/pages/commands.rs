@@ -17,7 +17,7 @@ use egui::RichText;
 
 /// The name of a chat command, with its usage next to it ("usage: cmd x
 /// y z").
-fn command(cx: &mut Cx, label: &str, usage: &str, hint: &str, f: &F<String>) {
+pub(super) fn command(cx: &mut Cx, label: &str, usage: &str, hint: &str, f: &F<String>) {
     let (p, get) = (cx.p, f.get_mut);
     // found by its name too ("gtp")
     let name = (f.get)(cx.s).clone();
@@ -229,5 +229,6 @@ pub fn page(cx: &mut Cx) {
             " m",
         );
     });
+    super::folderstorm_jump_box::group(cx, off); // Folderstorm: /j and /jump
     cx.track(&field!(chat_commands));
 }

@@ -276,6 +276,10 @@ impl App {
     /// arm of `on_input`): a request the next frame runs, as the menu's.
     pub(super) fn folderstorm_key(&mut self, key: crate::folderstorm::keys::Key) {
         use crate::folderstorm::workspaces::menu;
+        if key == crate::folderstorm::keys::Key::JumpBox {
+            self.folderstorm_jump_key();
+            return;
+        }
         // (the margins' desktop has its own)
         if self.folderstorm_desktop_key(key) {
             return;

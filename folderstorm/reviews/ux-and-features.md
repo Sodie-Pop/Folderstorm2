@@ -195,9 +195,8 @@ script editor and the wiki's
 A gesture or a shortcut the user has put on Ctrl+J would lose it. The box should
 take the key only when it is unused in that user's own settings.
 
-**Recommendation:** both. `/j` and `/jump` need no key and are easy to remember;
-Ctrl+J is faster and works while you type. If only one, start with the chat
-commands: they keep the rule that our features take no key.
+**Decided (2026-12-25):** `/j` and `/jump`, and no default key. The box is listed
+in Preferences › Shortcuts, where each user can give it one.
 
 ## 3. Action board
 
@@ -605,14 +604,14 @@ Checked while looking for ideas:
 - Ideas 1, 2, 3, 5 and 6 are in `FEATURES.md`, as rows 6.5, 6.6, 3.6, 6.7 and
   2.15. Priority P2 is a first guess.
 - Idea 3 is called *Action board*.
+- The jump box (2) opens with `/j` and `/jump`. It is listed in Preferences ›
+  Shortcuts without a default key, so Ctrl+J stays free.
 
 **Still open**
 
-1. How the jump box (2) opens: `/j` and `/jump`, Ctrl+J, or both? I recommend
-   both (see [idea 2](#2-a-jump-box-for-everything)).
-2. For the greyed controls (7): pull requests to Aurora, or a hook of ours that
+1. For the greyed controls (7): pull requests to Aurora, or a hook of ours that
    hides them until they work?
-3. Which data may stay on the PC by default: rezzed items (6), script versions
+2. Which data may stay on the PC by default: rezzed items (6), script versions
    (8), payments (13), granted permissions (15)? I suggest on for 6, 8 and 15,
    and off for 13 and for the search over all characters (12).
 
