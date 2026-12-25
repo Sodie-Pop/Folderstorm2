@@ -2827,6 +2827,35 @@ fs-gesture-board-error-boards = At most { $count } boards.
 fs-gesture-board-error-tiles = At most { $count } buttons on a board.
 fs-gesture-board-error-missing = That board or button no longer exists.
 
+# Folderstorm: no-copy items left in-world (folderstorm/left_in_world, World › Left in-world…)
+fs-left-title = Left in-world
+fs-left-menu = Left in-world…
+fs-left-help = No-copy items you rezzed from this viewer, and where. Rezzing one takes it out of your inventory. When an item with the same name and creator comes back, its line is marked. That can be wrong: use the check button to correct it. The list is kept on this computer only, for this account. It does not know what you rezzed with another viewer.
+fs-left-warn = Ask before I rez one on land that returns objects
+fs-left-remember = Remember where I leave them
+fs-left-none = Nothing here yet. A no-copy item you rez from your inventory is listed here, with its place.
+fs-left-clear-back = Clear what is back
+fs-left-forget = Take off this list (the object itself is not touched)
+fs-left-tick-back = It is back, or gone for good
+fs-left-tick-out = It is still in-world
+fs-left-when = { $day } { $month } { $year }, { $time } { $zone }
+fs-left-land-returns = this land returns objects after { $time }
+fs-left-back = no longer out
+fs-left-back-in = back in “{ $folder }”
+fs-left-minutes = { $count ->
+    [one] { $count } minute
+   *[other] { $count } minutes
+}
+fs-left-hours = { $count ->
+    [one] { $count } hour
+   *[other] { $count } hours
+}
+fs-left-ask-title = This is your only copy
+fs-left-ask = “{ $name }” is no-copy: rezzing it takes it out of your inventory. This land returns other people’s objects after { $time }. It should then come back to your Lost and Found folder.
+fs-left-ask-never = Do not ask again
+fs-left-ask-keep = Keep it in inventory
+fs-left-ask-rez = Rez it anyway
+
 # Folderstorm: workspaces (folderstorm/workspaces/workspace.rs, checkpoint 6)
 fs-switcher-workspaces = Workspaces
 fs-workspaces-one = Workspace

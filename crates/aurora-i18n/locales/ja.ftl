@@ -2665,6 +2665,33 @@ fs-gesture-board-error-boards = ボードは最大 { $count } 個です。
 fs-gesture-board-error-tiles = 1 つのボードのボタンは最大 { $count } 個です。
 fs-gesture-board-error-missing = そのボードまたはボタンはもう存在しません。
 
+# Folderstorm: no-copy items left in-world (folderstorm/left_in_world, World › Left in-world…)
+fs-left-title = ワールドに置いた物
+fs-left-menu = ワールドに置いた物…
+fs-left-help = このビューアからRezしたコピー不可のアイテムと、その場所です。Rez するとインベントリからなくなります。同じ名前と作成者のアイテムが戻ると、その行に印が付きます。間違うこともあるので、チェックのボタンで直してください。リストはこのアカウント用に、このコンピューターだけに保存されます。ほかのビューアでRezした物は含まれません。
+fs-left-warn = オブジェクトを自動返却する土地にRezする前に確認する
+fs-left-remember = 置いた場所を記録する
+fs-left-none = まだ何もありません。インベントリからコピー不可のアイテムをRezすると、場所と一緒にここに表示されます。
+fs-left-clear-back = 戻った物を消す
+fs-left-forget = このリストから外す（オブジェクト自体には何もしません）
+fs-left-tick-back = 戻った、またはなくなった
+fs-left-tick-out = まだワールドにある
+fs-left-when = { $year }年{ $month }{ $day }日 { $time } { $zone }
+fs-left-land-returns = この土地は{ $time }後にオブジェクトを返却します
+fs-left-back = もう置いていない
+fs-left-back-in = 「{ $folder }」に戻りました
+fs-left-minutes = { $count ->
+   *[other] { $count } 分
+}
+fs-left-hours = { $count ->
+   *[other] { $count } 時間
+}
+fs-left-ask-title = 1 つしかないアイテムです
+fs-left-ask = 「{ $name }」はコピー不可です。Rez するとインベントリからなくなります。この土地は、ほかの人のオブジェクトを{ $time }後に返却します。その場合は「遺失物」フォルダに戻るはずです。
+fs-left-ask-never = 今後は確認しない
+fs-left-ask-keep = インベントリに残す
+fs-left-ask-rez = それでもRezする
+
 # Folderstorm: workspaces (folderstorm/workspaces/workspace.rs, checkpoint 6)
 fs-switcher-workspaces = ワークスペース
 fs-workspaces-one = ワークスペース
