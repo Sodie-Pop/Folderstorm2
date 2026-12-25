@@ -608,13 +608,9 @@ fn write_registry(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let temporary = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
-    std::fs::write(&temporary, bytes)?;
-    if let Err(error) = std::fs::rename(&temporary, path) {
-        let _ = std::fs::remove_file(temporary);
-        return Err(error);
-    }
-    Ok(())
+    // Folderstorm: flushed before the rename, so that a hard reset of the PC
+    // does not leave an empty registry
+    crate::atomic_file::write(path, bytes)
 }
 pub fn profile(agent: Uuid, grid: &str) -> String {
     use sha2::{Digest, Sha256};

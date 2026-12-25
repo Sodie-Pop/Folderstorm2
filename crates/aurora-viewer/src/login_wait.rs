@@ -154,21 +154,29 @@ fn entry(key: &(String, String)) -> String {
 }
 
 fn read(path: &Path) -> BTreeMap<String, Session> {
-    match std::fs::read(path) {
-        Ok(bytes) if bytes.len() <= 256 * 1024 => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-            log::warn!("{FILE} unreadable, ignored: {error}");
-            BTreeMap::new()
-        }),
-        Ok(_) => {
-            log::warn!("{FILE} too large, ignored");
-            BTreeMap::new()
-        }
-        Err(error) => {
-            if error.kind() != std::io::ErrorKind::NotFound {
+    try_read(path).unwrap_or_else(|error| {
+        log::warn!("{FILE} unreadable, ignored: {error}");
+        BTreeMap::new()
+    })
+}
+
+/// [`read`], an error when the file is there and refused: a change made then
+/// would leave out the other accounts' sessions.
+// Folderstorm: was a part of `read`
+fn try_read(path: &Path) -> std::io::Result<BTreeMap<String, Session>> {
+    match crate::atomic_file::read_published(path) {
+        crate::atomic_file::Published::Bytes(bytes) if bytes.len() <= 256 * 1024 => {
+            Ok(serde_json::from_slice(&bytes).unwrap_or_else(|error| {
                 log::warn!("{FILE} unreadable, ignored: {error}");
-            }
-            BTreeMap::new()
+                BTreeMap::new()
+            }))
         }
+        crate::atomic_file::Published::Bytes(_) => {
+            log::warn!("{FILE} too large, ignored");
+            Ok(BTreeMap::new())
+        }
+        crate::atomic_file::Published::Absent => Ok(BTreeMap::new()),
+        crate::atomic_file::Published::Refused(error) => Err(error),
     }
 }
 
@@ -184,7 +192,7 @@ fn change_at(path: &Path, key: &(String, String), update: impl FnOnce(&mut Optio
         .truncate(false)
         .open(path.with_extension("lock"))?;
     lock.lock()?;
-    let mut all = read(path);
+    let mut all = try_read(path)?; // Folderstorm: was read(path)
     let name = entry(key);
     let mut session = all.remove(&name);
     update(&mut session);
@@ -331,6 +339,12 @@ mod tests {
         // the other account is not held back
         assert!(!after_restart.contains_key(&entry(&beta)));
         assert_eq!(wait(after_restart.get(&entry(&beta)), 30), None);
+        // Folderstorm: a file that is there and cannot be read (a folder in
+        // its place) is not replaced by the change of one account
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(change_at(&path, &beta, |s| *s = None).is_err());
+        assert!(path.is_dir() && read(&path).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -2897,6 +2897,7 @@ fs-backup-restore-confirm = 復元
 fs-backup-safety-failed = 安全用バックアップを書き込めなかったため、何もインポートしていません。
 fs-backup-imported = { $count } 項目をインポートしました。
 fs-backup-section-failed = { $section } はインポートされませんでした：{ $reason }
+fs-backup-section-left-out = { $section } は含まれていません：{ $reason }
 fs-backup-undo-hint = 取り消すには、自動バックアップにあるインポート前のバックアップを復元してください。
 fs-backup-unreadable = 内容を読み取れません
 fs-backup-no-account = バックアップを作ったアカウントが不明です

@@ -262,10 +262,8 @@ pub const VOLUMES_FILE: &str = "voice_volumes.xml";
 impl Calls {
     /// The account's voice volumes (LLSD map: resident → volume).
     pub fn load_volumes(&mut self, path: std::path::PathBuf) {
-        // Folderstorm: `small_files`, off the frame thread
-        let saved = crate::folderstorm::small_files::read(&path)
-            .ok()
-            .and_then(|b| aurora_llsd::from_xml(&b).ok());
+        // Folderstorm: an unreadable file is kept, not replaced (folderstorm/small_files.rs)
+        let saved = crate::folderstorm::small_files::llsd(&path, "voice volumes");
         self.volumes = saved
             .as_ref()
             .and_then(|v| v.as_map())
@@ -313,7 +311,8 @@ impl Calls {
         for (id, v) in &self.volumes {
             map.insert(id.to_string(), Llsd::from(*v as f64));
         }
-        crate::folderstorm::small_files::save(path, aurora_llsd::to_xml(&Llsd::Map(map)), "voice volumes"); // Folderstorm
+        // Folderstorm: replaced at once, a refused write tried again (folderstorm/small_files.rs)
+        crate::folderstorm::small_files::save(path, "voice volumes", aurora_llsd::to_xml(&Llsd::Map(map)));
     }
 
     /// The invitation waiting in a conversation.

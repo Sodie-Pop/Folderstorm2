@@ -3136,6 +3136,7 @@ fs-backup-imported = { $count ->
        *[other] { $count } parts imported.
     }
 fs-backup-section-failed = { $section } not imported: { $reason }
+fs-backup-section-left-out = { $section } left out: { $reason }
 fs-backup-undo-hint = To undo, restore the backup made before the import, under Automatic backups.
 fs-backup-unreadable = its content cannot be read
 fs-backup-no-account = the backup does not say which account made it

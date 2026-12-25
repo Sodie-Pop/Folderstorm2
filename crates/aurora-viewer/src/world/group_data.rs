@@ -721,10 +721,8 @@ impl GroupMgr {
     pub fn load_read(&mut self, path: PathBuf) {
         // what this session already set (the demo's) stays over the file
         let set = std::mem::take(&mut self.read);
-        // Folderstorm: `small_files`, off the frame thread
-        self.read = crate::folderstorm::small_files::read(&path)
-            .ok()
-            .and_then(|b| aurora_llsd::from_xml(&b).ok())
+        // Folderstorm: an unreadable file is kept, not replaced (folderstorm/small_files.rs)
+        self.read = crate::folderstorm::small_files::llsd(&path, "group notices read")
             .and_then(|v| {
                 v.as_map().map(|m| {
                     m.iter()
@@ -753,8 +751,9 @@ impl GroupMgr {
                 aurora_llsd::Llsd::from(ids.into_iter().map(aurora_llsd::Llsd::from).collect::<Vec<_>>()),
             );
         }
+        // Folderstorm: replaced at once, a refused write tried again (folderstorm/small_files.rs)
         let bytes = aurora_llsd::to_xml(&aurora_llsd::Llsd::Map(map));
-        crate::folderstorm::small_files::save(path, bytes, "group notices read"); // Folderstorm
+        crate::folderstorm::small_files::save(path, "group notices read", bytes);
     }
 
     /// IM_GROUP_NOTICE_REQUESTED: the notice asked for, shown; the previous

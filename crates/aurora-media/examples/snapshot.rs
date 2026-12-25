@@ -57,13 +57,11 @@ fn main() {
         let mut rgba = vec![0u8; w * h * 4];
         for y in 0..h {
             let src_row = if f.bottom_up { h - 1 - y } else { y };
-            for x in 0..w {
-                let s = (src_row * tw + x) * 4;
-                let d = (y * w + x) * 4;
-                rgba[d] = f.data[s + 2];
-                rgba[d + 1] = f.data[s + 1];
-                rgba[d + 2] = f.data[s];
-                rgba[d + 3] = 255;
+            let row = &mut rgba[y * w * 4..(y + 1) * w * 4];
+            assert!(f.data.copy_to(src_row * tw * 4, row), "row {src_row} outside the shared memory");
+            for pixel in row.as_chunks_mut::<4>().0 {
+                pixel.swap(0, 2);
+                pixel[3] = 255;
             }
         }
         image::save_buffer(&out, &rgba, w as u32, h as u32, image::ColorType::Rgba8).expect("png");

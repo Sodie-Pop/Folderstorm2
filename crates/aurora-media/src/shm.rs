@@ -227,10 +227,43 @@ impl SharedMemory {
         self.size
     }
 
-    pub fn bytes(&self) -> &[u8] {
-        // SAFETY: mapped for `size` bytes for the lifetime of self; the plugin
-        // writes concurrently (torn frames are accepted, as in LL)
-        unsafe { std::slice::from_raw_parts(self.addr, self.size) }
+    /// The segment's bytes, to copy from.
+    pub fn bytes(&self) -> SharedBytes<'_> {
+        SharedBytes {
+            addr: self.addr,
+            size: self.size,
+            segment: std::marker::PhantomData,
+        }
+    }
+}
+
+/// Folderstorm: the bytes of a segment, which the plugin's process writes
+/// while we read them. They are only ever copied out through the raw
+/// pointer: a `&[u8]` over them would promise the compiler that they do not
+/// change while it lives.
+#[derive(Clone, Copy)]
+pub struct SharedBytes<'a> {
+    addr: *const u8,
+    size: usize,
+    /// The mapping lives as long as the segment.
+    segment: std::marker::PhantomData<&'a SharedMemory>,
+}
+
+impl SharedBytes<'_> {
+    /// Fills `into` with the bytes from `at` on; false, and `into` is left
+    /// as it is, when they are not all in the segment. The plugin may write
+    /// meanwhile: a torn frame is accepted, as in LL.
+    #[must_use]
+    pub fn copy_to(&self, at: usize, into: &mut [u8]) -> bool {
+        if at.checked_add(into.len()).is_none_or(|end| end > self.size) {
+            return false;
+        }
+        // SAFETY: `at + into.len()` is within the `size` bytes mapped at
+        // `addr` for the lifetime of the segment, which is borrowed; `into`
+        // is our own memory, exclusively borrowed, so it cannot overlap the
+        // mapping. No reference to the mapping is made.
+        unsafe { std::ptr::copy_nonoverlapping(self.addr.add(at), into.as_mut_ptr(), into.len()) };
+        true
     }
 }
 
@@ -285,8 +318,22 @@ mod tests {
             libc::munmap(other, 4096);
             libc::close(fd);
         }
-        assert_eq!(seg.bytes()[100], 42);
-        assert!(seg.bytes()[..100].iter().all(|&b| b == 0));
+        let mut read = [1u8; 101];
+        assert!(seg.bytes().copy_to(0, &mut read));
+        assert_eq!(read[100], 42);
+        assert!(read[..100].iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn nothing_is_copied_from_outside_the_segment() {
+        let seg = SharedMemory::create(4096).expect("segment");
+        let mut row = [7u8; 16];
+        assert!(!seg.bytes().copy_to(4081, &mut row));
+        assert!(!seg.bytes().copy_to(usize::MAX, &mut row));
+        assert_eq!(row, [7; 16], "left as it was");
+        assert!(seg.bytes().copy_to(4080, &mut row));
+        assert_eq!(row, [0; 16]);
+        assert!(seg.bytes().copy_to(4096, &mut []));
     }
 }
 

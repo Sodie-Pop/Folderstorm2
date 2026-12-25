@@ -54,6 +54,8 @@ use uuid::Uuid;
 /// The "Invisible" status of the account, kept between sessions like
 /// Firestorm's per-account GlobalOnlineStatusToggle.
 pub const INVISIBLE_FILE: &str = "invisible.xml";
+/// Folderstorm: the file's name in the log.
+const INVISIBLE_NAME: &str = "invisible status";
 
 /// IM_DO_NOT_DISTURB_AUTO_RESPONSE.
 pub const AUTO_RESPONSE: u8 = 20;
@@ -188,10 +190,8 @@ impl Invisible {
     /// dropped as soon as one of them saw us online, which left all the
     /// others hidden under "Available".)
     pub fn load(path: PathBuf) -> Invisible {
-        // Folderstorm: `small_files`, off the frame thread
-        let saved = crate::folderstorm::small_files::read(&path)
-            .ok()
-            .and_then(|b| aurora_llsd::from_xml(&b).ok());
+        // Folderstorm: an unreadable file is kept, not replaced (folderstorm/small_files.rs)
+        let saved = crate::folderstorm::small_files::llsd(&path, INVISIBLE_NAME);
         let ids = |key: &str| -> Vec<Uuid> {
             saved
                 .as_ref()
@@ -212,6 +212,7 @@ impl Invisible {
 
     fn save(&mut self) {
         self.confirmed_unsaved = None;
+        self.take_in_held();
         let Some(path) = &self.path else {
             return;
         };
@@ -221,7 +222,26 @@ impl Invisible {
             "restore" => list(&self.restore),
             "give_back" => list(&self.give_back),
         };
-        crate::folderstorm::small_files::save(path, aurora_llsd::to_xml(&state), "invisible status"); // Folderstorm
+        // Folderstorm: replaced at once, a refused write tried again (folderstorm/small_files.rs)
+        crate::folderstorm::small_files::save(path, INVISIBLE_NAME, aurora_llsd::to_xml(&state));
+    }
+
+    /// Folderstorm: the file could not be read at login and is read now,
+    /// before a save replaces it: the friends it lists were hidden by us and
+    /// still are, so they join this session's. Without it they would stay
+    /// hidden for good.
+    fn take_in_held(&mut self) {
+        let Some(path) = self.path.clone().filter(|p| crate::folderstorm::small_files::held(p)) else {
+            return;
+        };
+        let before = Invisible::load(path);
+        let hidden = before.restore.into_iter().chain(before.give_back);
+        let list = if self.on { &mut self.restore } else { &mut self.give_back };
+        for id in hidden {
+            if !list.contains(&id) {
+                list.push(id);
+            }
+        }
     }
 }
 
@@ -977,6 +997,47 @@ mod tests {
         *world.social.friends = friends;
         world.status.invisible = Invisible::load(dir.join(INVISIBLE_FILE));
         (world, dir)
+    }
+
+    /// Folderstorm: the friends hidden by an earlier session are in a file
+    /// this one could not read at login (another program held it): becoming
+    /// invisible again adds to them instead of replacing them.
+    #[test]
+    fn a_list_that_could_not_be_read_is_not_lost_when_the_status_is_set() {
+        let (mut world, dir) = invisible_world(vec![friend(1, 1), friend(2, 1)]);
+        let id = Uuid::from_u128;
+        let path = dir.join(INVISIBLE_FILE);
+        world.set_invisible(true);
+        assert_eq!(Invisible::load(path.clone()).restore, vec![id(1), id(2)]);
+        let file = std::fs::read(&path).unwrap();
+        // the next login: something else in the file's place, unreadable
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        world.status.invisible = Invisible::load(path.clone());
+        assert!(!world.status.invisible.on);
+        world.social.friends.push(friend(3, 1));
+        // the file can be read again when the user sets the status
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, &file).unwrap();
+        world.set_invisible(true);
+        let mut kept = Invisible::load(path).restore;
+        kept.sort();
+        assert_eq!(kept, vec![id(1), id(2), id(3)]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Folderstorm: a file cut short (a crash during an older build's write
+    /// in place) starts empty and is copied aside.
+    #[test]
+    fn a_damaged_invisible_file_is_copied_aside() {
+        let (_, dir) = invisible_world(Vec::new());
+        let path = dir.join(INVISIBLE_FILE);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, b"<llsd><map><key>invisible</key><bool").unwrap();
+        let read = Invisible::load(path.clone());
+        assert!(!read.on && read.restore.is_empty());
+        assert!(crate::tolerant::backup_path(&path).exists());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

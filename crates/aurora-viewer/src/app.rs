@@ -8618,6 +8618,7 @@ impl App {
 
     fn pump_network_events(&mut self, t_ev: Instant) {
         let covered = matches!(self.screen, Screen::Loading { .. }) || self.tp_overlay.as_ref().is_some_and(|o| o.end.is_none());
+        let in_front = self.folderstorm_in_front(); // Folderstorm
         while let Ok((sent, ev)) = self.net.events.try_recv() {
             // Bind this account's transcript folder before `world.apply_received`
             // opens `chat_log` or runs auto-import: the account on this grid,
@@ -8652,6 +8653,8 @@ impl App {
             // (more per frame in gaming mode's slow loop, app/gaming_mode.rs;
             // less while everything around arrives, app/interest_list.rs)
             let usual = gaming_mode::event_budget(self.gaming_mode.on, self.outside.focused());
+            // Folderstorm: more per frame in any other slow background loop
+            let usual = crate::folderstorm::event_budget::slow_loop(usual, self.folderstorm_characters.held_to_fps, in_front);
             let lag = now.saturating_duration_since(sent);
             if now.duration_since(t_ev) > self.interest_list.event_budget(usual, lag, covered, now) {
                 break;
@@ -8784,6 +8787,8 @@ impl App {
         self.world.flush_social_history();
         // the recent emojis of a message sent just before
         self.chat_ui.recent_emojis.finish(Duration::from_secs(1));
+        // Folderstorm: an edit of the background alerts not written yet
+        crate::folderstorm::background_alerts::store::shared().save_before_exit();
         // and the files handed to the save threads theirs (the settings, the
         // layout, the inventory cache…), before a restarted viewer reads
         // them; a disk that does not answer keeps the viewer 5 s at most
@@ -8800,6 +8805,7 @@ impl App {
         crate::world::derender::save_before_exit();
         crate::world::region_tracker::save_before_exit();
         crate::autoreplace::save_before_exit();
+        crate::folderstorm::small_files::save_before_exit(); // Folderstorm
         crate::tolerant::save_before_exit();
         event_loop.exit();
     }
@@ -16680,6 +16686,7 @@ impl App {
         let per_drawn = shown_per_drawn(ui::perf::fg_shown_per_drawn());
         let drawn = drawn_cap(cap, per_drawn);
         let paced_by_vsync = paced_by_vsync(vsync, monitor_hz, drawn);
+        self.folderstorm_characters.held_to_fps = drawn; // Folderstorm: folderstorm/event_budget.rs
         let target = (drawn >= 1.0 && !paced_by_vsync).then(|| Duration::from_secs_f32(1.0 / drawn));
         // (while Windows holds the window, this thread is left to its loop:
         // the wait is done between the frames, on another thread)

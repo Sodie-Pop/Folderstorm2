@@ -566,18 +566,21 @@ impl WebView {
             self.scratch.clear();
             self.scratch.reserve(mw * mh);
             let mut ok = true;
+            // Folderstorm: each row is copied out of the shared memory first
+            // (aurora-media, `SharedBytes`)
+            let mut line = vec![0u8; mw * 4];
             for y in 0..mh {
                 let row = if frame.bottom_up {
                     frame.texture_height as usize - 1 - y
                 } else {
                     y
                 };
-                let Some(src) = frame.data.get(row * stride * 4..(row * stride + mw) * 4) else {
+                if !frame.data.copy_to(row * stride * 4, &mut line) {
                     ok = false;
                     break;
-                };
+                }
                 self.scratch
-                    .extend(src.as_chunks::<4>().0.iter().map(|s| Color32::from_rgb(s[2], s[1], s[0])));
+                    .extend(line.as_chunks::<4>().0.iter().map(|s| Color32::from_rgb(s[2], s[1], s[0])));
             }
             if ok && mw > 0 && mh > 0 {
                 let img = egui::ColorImage::new([mw, mh], std::mem::take(&mut self.scratch));
