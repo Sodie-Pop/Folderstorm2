@@ -2,7 +2,8 @@
 
 Bugs and performance improvements in networking, threads and async code,
 ranked by impact. Rendering, memory and crashes, and the interface are
-covered by other reviews. This is a report only: no code was changed.
+covered by other reviews. The findings describe the code as reviewed; what
+was fixed since is in [What was fixed](#what-was-fixed).
 
 - Reviewed: `main` at `dac447af`. Paths are relative to `crates/`.
 - **Origin** says where the code comes from. *Upstream* code should be fixed
@@ -34,7 +35,22 @@ everywhere.
 | [9](#9-large-replies-are-parsed-on-the-network-threads) | Large replies are parsed on the network threads | Medium/low | Parsing time measured | Upstream |
 | [10](#10-smaller-findings) | Smaller findings (10) | Low | Read | Both |
 
-**Suggested order:** merge the open upstream sync first (see below), then 3
+### What was fixed
+
+On top of the upstream sync (PR #146), in narrower forms than some of the
+fixes proposed below, after a look at what each could make worse:
+
+| Finding | What was done | What was left out, and why |
+|---|---|---|
+| 2 | In PR #149 | |
+| 3 | The login waits, 1 s at most, until the socket can send | Resending refused packets sooner: it could use up the login packet's 3 tries at once |
+| 4 | 60 s for a capability request without a limit of its own, 300 s for an inventory read | A default on the HTTP client: it would have cut slow transfers that are limited elsewhere |
+| 5 | Alerts, notifications, taskbar flash and the arrival check run while hibernating, each message once | |
+| 6 | The network's threads get 2 s to end at exit | A limit on the save threads: it could lose settings |
+| 8 | An index of the children, compared with the full search in a test | |
+| 9 | Replies from 256 KiB on are read on another thread, two at once at most | |
+
+**Suggested order (when reviewed):** merge the open upstream sync first (see below), then 3
 (one line, clear gain), 2 and 5 (our own code, small hooks), then 4.
 
 ### Already fixed in the open upstream sync (PR #146)
