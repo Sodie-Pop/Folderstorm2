@@ -2842,6 +2842,35 @@ fs-gesture-board-error-boards = { $count } tableaux au plus.
 fs-gesture-board-error-tiles = { $count } boutons au plus sur un tableau.
 fs-gesture-board-error-missing = Ce tableau ou ce bouton n'existe plus.
 
+# Folderstorm: no-copy items left in-world (folderstorm/left_in_world, World › Left in-world…)
+fs-left-title = Laissés dans le monde
+fs-left-menu = Laissés dans le monde…
+fs-left-help = Les objets sans copie que vous avez posés depuis ce viewer, et où. En poser un le retire de votre inventaire. Quand un objet de même nom et de même créateur revient, sa ligne est marquée. Cela peut être faux : corrigez avec le bouton coche. La liste reste sur cet ordinateur, pour ce compte. Elle ignore ce que vous posez avec un autre viewer.
+fs-left-warn = Demander avant d’en poser un sur un terrain qui renvoie les objets
+fs-left-remember = Retenir où je les laisse
+fs-left-none = Rien pour l’instant. Un objet sans copie posé depuis votre inventaire apparaît ici, avec son emplacement.
+fs-left-clear-back = Effacer ce qui est revenu
+fs-left-forget = Retirer de cette liste (l’objet lui-même n’est pas touché)
+fs-left-tick-back = Il est revenu, ou perdu
+fs-left-tick-out = Il est toujours dans le monde
+fs-left-when = { $day } { $month } { $year }, { $time } { $zone }
+fs-left-land-returns = ce terrain renvoie les objets après { $time }
+fs-left-back = n’est plus dehors
+fs-left-back-in = revenu dans « { $folder } »
+fs-left-minutes = { $count ->
+    [one] { $count } minute
+   *[other] { $count } minutes
+}
+fs-left-hours = { $count ->
+    [one] { $count } heure
+   *[other] { $count } heures
+}
+fs-left-ask-title = C’est votre seul exemplaire
+fs-left-ask = « { $name } » est sans copie : le poser le retire de votre inventaire. Ce terrain renvoie les objets des autres après { $time }. Il devrait alors revenir dans votre dossier « Objets perdus et trouvés ».
+fs-left-ask-never = Ne plus demander
+fs-left-ask-keep = Le garder dans l’inventaire
+fs-left-ask-rez = Le poser quand même
+
 # Folderstorm: workspaces (folderstorm/workspaces/workspace.rs, checkpoint 6)
 fs-switcher-workspaces = Espaces de travail
 fs-workspaces-one = Espace de travail

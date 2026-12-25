@@ -709,6 +709,7 @@ pub(super) fn window_icon(id: &str) -> &'static str {
         "import_settings" => "settings-filled",
         "toolbar_editor" => "layout-bottombar-filled",
         "particle_editor" => "sparkles-filled",
+        "fs_left_in_world" => "package", // Folderstorm: no-copy items left in-world
         _ => "layout-grid-filled",
     }
 }

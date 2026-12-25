@@ -13,6 +13,7 @@ pub mod folder_upload;
 pub mod gesture_boards;
 pub mod gpu_diag;
 pub mod keys;
+pub mod left_in_world;
 pub mod login_screen;
 pub mod margin_pointer;
 pub mod photo_viewport;

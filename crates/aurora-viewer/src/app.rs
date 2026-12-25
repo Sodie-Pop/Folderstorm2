@@ -263,6 +263,7 @@ mod folders;
 mod folderstorm_desktop; // Folderstorm: the margins' desktop (folderstorm/desktop)
 mod folderstorm_folder_upload; // Folderstorm: folder upload (folderstorm/folder_upload)
 mod folderstorm_gesture_boards; // Folderstorm: gesture boards (folderstorm/gesture_boards)
+mod folderstorm_left_in_world; // Folderstorm: no-copy items (folderstorm/left_in_world)
 mod folderstorm_viewport;
 mod folderstorm_workspaces; // Folderstorm: layouts (folderstorm/workspaces)
 mod hover_pick;
@@ -23234,6 +23235,7 @@ impl App {
                 ui::inventory::view::set_picker_sort(&ctx, self.settings.inventory.sort);
                 timed!("show_gestures", self.show_gestures(&ctx, &p));
                 self.folderstorm_gesture_boards(&ctx, &p); // Folderstorm: gesture boards
+                self.folderstorm_left_in_world(&ctx, &p); // Folderstorm: no-copy items left in-world
                 self.folderstorm_desktop(&ctx, &p, &mut a); // Folderstorm: the margins' desktop
                 timed!("show_texture_library", self.show_texture_library(&ctx, &p));
                 // the dual-panel layout, from the toolbar or the window's button
