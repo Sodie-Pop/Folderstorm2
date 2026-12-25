@@ -2007,6 +2007,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         ) {
             request(ui.ctx(), CtxAction::OpenUrl(crate::links::WIKI.into()));
         }
+        crate::folderstorm::tour::menu_item(ui, p); // Folderstorm: Help › what the fork adds
         if let Some(help) = &st.grid_help
             && menu::command(ui, p, "ui-bars-knowledge-base").item_detail(
                 "article-filled",

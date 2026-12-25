@@ -354,6 +354,23 @@ left (or right) half, centred on it; that `AURORA_DEMO_LOGIN=mfa` and
 `AURORA_DEMO_MONITORS` (or with a single `1920x1080` and a window of that
 size) the login screen fills the window as before.
 
+**What Folderstorm2 adds (Folderstorm2).** `AURORA_DEMO_TOUR=1` opens Help ›
+What Folderstorm2 adds; `new` opens it as if two of its cards were not there
+at the last visit:
+
+```bash
+AURORA_DEMO=1 AURORA_DEMO_TOUR=1 cargo run -p aurora-viewer -- --title "Test tour"
+AURORA_DEMO=1 AURORA_DEMO_TOUR=new cargo run -p aurora-viewer -- --title "Test tour new cards"
+```
+
+Check that every *Open* opens its window, that *Show the setting* opens
+Preferences on its row and *Set a key* on the action's row in Shortcuts, that
+a key chosen there shows on the card, that *Add them to my toolbar* adds the
+missing buttons at the end of the bottom bar and the offer then stays away
+(as it does after *No, thanks*, and while the toolbars are locked), that with
+`new` two cards come first marked "New", and no longer at the next opening.
+Without the variable the window never opens by itself.
+
 **Gesture boards (Folderstorm2).** `AURORA_DEMO_GESTURE_BOARDS=1` adds a few
 gestures and sounds to the demo's inventory, seeds two boards in the demo's
 own settings ("Greetings": gestures and sounds, a label, colours, a tile of
