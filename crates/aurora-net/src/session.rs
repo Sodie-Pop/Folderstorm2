@@ -128,6 +128,7 @@ mod wearable_save;
 use crate::agent_update::{AgentUpdateRule, FarStep};
 use crate::caps::{self, EqEvent, EqMessage};
 use crate::circuit::{Circuit, Resend};
+use crate::folderstorm::limits; // Folderstorm: the longest wait of a request without its own limit
 use crate::login::{self, LoginError, LoginRequest, LoginResponse};
 use crate::objects;
 use crate::stats::NetStats;
@@ -839,6 +840,7 @@ pub(crate) async fn run_session(sh: &Shared, req: LoginRequest, attempt: u64, cm
     let sock = match crate::circuit_socket::bind(ipv6).await {
         Ok(s) => {
             size_socket_buffers(&s);
+            crate::folderstorm::first_send::ready(&s).await; // Folderstorm: or the first packet waits for its resend
             let s = Arc::new(s);
             Arc::new(match association.as_ref() {
                 Some(a) => CircuitSocket::relayed(s, a.relay(), a.announced()),
@@ -1842,7 +1844,7 @@ impl Session<'_> {
         // as LLEnvironment::recordEnvironment does)
         let parcel_id = parcel.unwrap_or(-1);
         tokio::spawn(async move {
-            match http.get(&url).header("Accept", "application/llsd+xml").send().await {
+            match limits::get(&http, &url).send().await {
                 Ok(resp) if resp.status().is_success() => {
                     if let Ok(bytes) = crate::http_body::read(resp, crate::http_body::CAPABILITY_REPLY).await
                         && let Ok(v) = aurora_llsd::from_xml(&bytes)
@@ -2984,7 +2986,7 @@ impl Session<'_> {
                         let events = self.sh.events.clone();
                         tokio::spawn(async move {
                             let url = format!("{}/{id}", url.trim_end_matches('/'));
-                            match http.get(&url).header("Accept", "application/llsd+xml").send().await {
+                            match limits::get(&http, &url).send().await {
                                 Ok(resp) if resp.status().is_success() => {
                                     if let Ok(v) = crate::http_body::read(resp, crate::http_body::CAPABILITY_REPLY)
                                         .await
@@ -4149,7 +4151,7 @@ impl Session<'_> {
             let http = self.sh.caps_http.clone();
             let events = self.sh.events.clone();
             tokio::spawn(async move {
-                let ev = match http.get(&url).header("Accept", "application/llsd+xml").send().await {
+                let ev = match limits::get(&http, &url).send().await {
                     Ok(resp) if resp.status().is_success() => {
                         // Cache-Control: max-age=<seconds> (expirationFromCacheControl)
                         let max_age = resp.headers().get("cache-control").and_then(|v| v.to_str().ok()).and_then(|s| {
@@ -4229,6 +4231,7 @@ impl Session<'_> {
                 .header("Accept", "application/llsd+xml")
                 .header("Accept-Language", aurora_i18n::grid_language())
                 .body(aurora_llsd::to_xml(&body))
+                .timeout(limits::REPLY)
                 .send()
                 .await;
             let failed = match resp {
@@ -4302,6 +4305,7 @@ impl Session<'_> {
                 .header("Content-Type", "application/llsd+xml")
                 .header("Accept", "application/llsd+xml")
                 .body(aurora_llsd::to_xml(&data))
+                .timeout(limits::REPLY)
                 .send()
                 .await;
             let reason = match resp {
@@ -4955,7 +4959,7 @@ impl Session<'_> {
                     let body = crate::inventory::fetch_items_body(chunk, owner);
                     // (each chunk answers within LEGACY_ITEM_TIMEOUT, so the
                     // viewer's one-read-at-a-time claim outlasts it)
-                    let posted = tokio::time::timeout(LEGACY_ITEM_TIMEOUT, caps::post_llsd(&http, &url, &body))
+                    let posted = tokio::time::timeout(LEGACY_ITEM_TIMEOUT, caps::post_inventory(&http, &url, &body))
                         .await
                         .unwrap_or_else(|_| Err(caps::CapsError::Http("timed out".to_owned())));
                     let reads = match posted {
@@ -5054,7 +5058,7 @@ impl Session<'_> {
         tokio::spawn(async move {
             let mut retries = 0u32;
             let version = loop {
-                let result = http.get(&url).header("Accept", "application/llsd+xml").send().await;
+                let result = limits::get(&http, &url).send().await;
                 let reply = match result {
                     Ok(resp) if resp.status().is_success() => {
                         let doc = crate::http_body::read(resp, crate::http_body::SMALL_REPLY)

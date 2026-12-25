@@ -32,6 +32,7 @@
 //! llfloaterland.cpp, originally LGPL 2.1).
 
 use super::{Session, emit};
+use crate::folderstorm::limits; // Folderstorm: the longest wait of a request without its own limit
 use crate::land::{self, LandCommand, LandEvent};
 use crate::types::{NetEvent, RegionHandle};
 use aurora_llsd::Llsd;
@@ -113,6 +114,7 @@ async fn parcel_http_writer(
             .header("Content-Type", "application/llsd+xml")
             .header("Accept", "application/llsd+xml")
             .body(update.body)
+            .timeout(limits::REPLY)
             .send()
             .await
         {
@@ -648,7 +650,7 @@ impl Session<'_> {
                     .body(aurora_llsd::to_xml(&body)),
                 EnvVerb::Delete => http.delete(&url),
             };
-            let result = match req.header("Accept", "application/llsd+xml").send().await {
+            let result = match req.header("Accept", "application/llsd+xml").timeout(limits::REPLY).send().await {
                 Ok(r) if r.status().is_success() => match crate::http_body::read(r, crate::http_body::CAPABILITY_REPLY)
                     .await
                     .ok()
@@ -679,7 +681,7 @@ impl Session<'_> {
         let events = self.sh.events.clone();
         tokio::spawn(async move {
             for (url, _) in crate::experience::info_urls(&base, &ids) {
-                match http.get(&url).header("Accept", "application/llsd+xml").send().await {
+                match limits::get(&http, &url).send().await {
                     Ok(r) if r.status().is_success() => {
                         if let Some(v) = crate::http_body::read(r, crate::http_body::CAPABILITY_REPLY)
                             .await
@@ -721,6 +723,7 @@ impl Session<'_> {
                 .header("Content-Type", "application/llsd+xml")
                 .header("Accept", "application/llsd+xml")
                 .body(aurora_llsd::to_xml(&body))
+                .timeout(limits::REPLY)
                 .send()
                 .await;
             let answer = match first {
@@ -745,7 +748,7 @@ impl Session<'_> {
             let get = |url: String| {
                 let http = http.clone();
                 async move {
-                    match http.get(&url).header("Accept", "application/llsd+xml").send().await {
+                    match limits::get(&http, &url).send().await {
                         Ok(r) if r.status().is_success() => crate::http_body::read(r, crate::http_body::CAPABILITY_REPLY)
                             .await
                             .ok()
@@ -793,7 +796,7 @@ impl Session<'_> {
         };
         let http = self.sh.caps_http.clone();
         tokio::spawn(async move {
-            let result = match http.get(&url).header("Accept", "application/llsd+xml").send().await {
+            let result = match limits::get(&http, &url).send().await {
                 Ok(r) if r.status().is_success() => crate::http_body::read(r, crate::http_body::CAPABILITY_REPLY)
                     .await
                     .ok()
@@ -818,7 +821,7 @@ impl Session<'_> {
         let url = land::experience_search_url(&base, &query, page);
         let http = self.sh.caps_http.clone();
         tokio::spawn(async move {
-            let results = match http.get(&url).header("Accept", "application/llsd+xml").send().await {
+            let results = match limits::get(&http, &url).send().await {
                 Ok(r) if r.status().is_success() => crate::http_body::read(r, crate::http_body::CAPABILITY_REPLY)
                     .await
                     .ok()
@@ -863,7 +866,7 @@ impl Session<'_> {
         let http = self.sh.caps_http.clone();
         let events = self.sh.events.clone();
         tokio::spawn(async move {
-            let results = match http.get(&url).header("Accept", "application/llsd+xml").send().await {
+            let results = match limits::get(&http, &url).send().await {
                 Ok(r) if r.status().is_success() => crate::http_body::read(r, crate::http_body::CAPABILITY_REPLY)
                     .await
                     .ok()

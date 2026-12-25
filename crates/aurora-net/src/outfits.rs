@@ -152,7 +152,7 @@ pub async fn mutate(
         refresh.push(*cof);
     }
     let body = crate::inventory::fetch_request_body(&refresh, owner);
-    let response = crate::caps::post_llsd(http, fetch_cap, &body)
+    let response = crate::caps::post_inventory(http, fetch_cap, &body)
         .await
         .map_err(|_| aurora_i18n::tr!("outfits-the-outfit-was-sent-but-could-not-be-read").to_owned())?;
     let mut contents = crate::inventory::parse_fetch_response(&response);
@@ -191,7 +191,7 @@ where
 {
     let fetch = |folders: Vec<Uuid>| async move {
         let body = crate::inventory::fetch_request_body(&folders, owner);
-        crate::caps::post_llsd(http, fetch_cap, &body)
+        crate::caps::post_inventory(http, fetch_cap, &body)
             .await
             .map(|doc| crate::inventory::parse_fetch_response(&doc))
             .map_err(|_| aurora_i18n::tr!("outfits-the-outfit-was-sent-but-could-not-be-read").to_owned())
@@ -616,7 +616,10 @@ async fn send_retried(req: reqwest::RequestBuilder, body: &Llsd, policy: crate::
     let bytes = crate::http_body::read(response, crate::http_body::INVENTORY_REPLY)
         .await
         .map_err(|_| Refusal::new(aurora_i18n::tr!("outfits-interrupted-inventory-response").into()))?;
-    aurora_llsd::from_xml(&bytes).map_err(|_| Refusal::new(aurora_i18n::tr!("outfits-unreadable-inventory-response").into()))
+    // Folderstorm: a large reply is read away from the network's threads
+    crate::folderstorm::big_reply::read(bytes, |bytes| aurora_llsd::from_xml(&bytes))
+        .await
+        .map_err(|_| Refusal::new(aurora_i18n::tr!("outfits-unreadable-inventory-response").into()))
 }
 
 #[cfg(test)]
