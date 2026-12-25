@@ -561,6 +561,10 @@ impl PayUi {
                                 .strong()
                                 .color(p.amber),
                         );
+                        // Folderstorm: Simple view says why it asks
+                        if crate::folderstorm::simple_view::pay::why(ui, p) {
+                            return;
+                        }
                         ui.label(
                             RichText::new(aurora_i18n::tr!("ui-pay-confirm-help", amount = money(threshold)))
                                 .size(11.5)
@@ -568,6 +572,7 @@ impl PayUi {
                         );
                     });
                 });
+                crate::folderstorm::simple_view::pay::dont_ask(ui, p); // Folderstorm: Simple view
                 match widgets::dialog_buttons(
                     ui,
                     p,
@@ -808,6 +813,7 @@ impl PayUi {
                         ui,
                         RichText::new(aurora_i18n::tr!("ui-pay-confirm", amount = money(value), name = name.clone())).color(p.ink),
                     );
+                    crate::folderstorm::simple_view::pay::dont_ask(ui, p); // Folderstorm: Simple view
                     widgets::dialog_buttons(
                         ui,
                         p,
@@ -1065,6 +1071,7 @@ impl PayUi {
                             .color(p.amber),
                     );
                 });
+                crate::folderstorm::simple_view::pay::dont_ask(ui, p); // Folderstorm: Simple view
                 match widgets::dialog_buttons(
                     ui,
                     p,
@@ -1213,6 +1220,7 @@ impl PayUi {
                     ui,
                     RichText::new(aurora_i18n::tr!("ui-pay-confirm", amount = money(amount), name = name)).color(p.ink),
                 );
+                crate::folderstorm::simple_view::pay::dont_ask(ui, p); // Folderstorm: Simple view
                 widgets::dialog_buttons(
                     ui,
                     p,

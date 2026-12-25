@@ -2692,6 +2692,25 @@ fs-keys-desktop-shortcuts = Afficher ou masquer les raccourcis du bureau
 fs-keys-desktop-focus = Donner le clavier au bureau
 fs-keys-desktop-taskbar = Donner le clavier à la barre des tâches
 
+# Folderstorm: Simple view (folderstorm/simple_view, Preferences › Aurora and Help › Simple view)
+fs-simple-view = Vue simple
+fs-simple-view-help = N’affiche que ce qu’il faut pour débuter : moins de boutons, de menus et de réglages. Rien n’est désactivé, et vos propres barres reviennent quand vous la quittez.
+fs-simple-view-full = Viewer complet
+fs-simple-view-more = Plus
+fs-simple-view-all-settings = Afficher tous les réglages
+fs-simple-view-log-in = Connectez-vous pour choisir : chaque compte a sa propre vue.
+fs-simple-view-left = Voici le viewer complet. { $help } › { $simple } vous ramène en arrière.
+fs-simple-view-offer-title = Voulez-vous la vue simple ?
+fs-simple-view-offer-text = La vue simple n’affiche que les boutons, les menus et les réglages utiles pour débuter. Le viewer complet affiche tout.
+fs-simple-view-offer-later = Vous pouvez changer à tout moment dans les Préférences ou dans le menu Aide.
+fs-simple-view-offer-simple = Utiliser la vue simple
+fs-simple-view-offer-not-now = Pas maintenant
+fs-simple-view-pay-why = La vue simple confirme chaque paiement.
+fs-simple-view-pay-dont-ask = Ne plus demander pour les paiements jusqu’à
+fs-simple-view-pay-small = Payer les petits montants sans demander
+fs-simple-view-pay-small-help = La vue simple confirme chaque paiement. Avec ce réglage, les paiements jusqu’au montant ci-dessous partent aussitôt.
+fs-simple-view-pay-limit = Payer sans demander jusqu’à
+
 # Folderstorm: gesture boards (folderstorm/gesture_boards, World › Gesture board…)
 fs-gesture-board-title = Tableau de gestes
 fs-gesture-board-menu = Tableau de gestes…
@@ -3408,6 +3427,7 @@ fs-search-characters = plusieurs comptes alts alt personnages personnage multibo
 fs-search-chat-upload = image envoi téléverser photo capture d'écran coller déposer partager lien Zipline hébergeur
 fs-search-outfit-safety = tenue sécurité porter clic de travers remplacer protéger
 fs-search-background-alerts = alerte alertes son sons notification bip carillon arrière-plan alt alts personnages hôte de session wav ogg
+fs-search-simple-view = simple facile débutant nouveau résident mode vue moins boutons menus complet paiement confirmer demander
 
 ui-options-place-bar-stretch = Étirer la barre du lieu jusqu'à droite
 ui-options-place-bar-stretch-help = L'îlot du lieu va jusqu'à l'îlot du compte ; désactivé, il prend la largeur de ce qu'il affiche.

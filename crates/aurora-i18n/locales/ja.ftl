@@ -2533,6 +2533,25 @@ fs-keys-desktop-shortcuts = デスクトップのショートカットを表示�
 fs-keys-desktop-focus = デスクトップにフォーカス
 fs-keys-desktop-taskbar = タスクバーにフォーカス
 
+# Folderstorm: Simple view (folderstorm/simple_view, Preferences › Aurora and Help › Simple view)
+fs-simple-view = シンプル表示
+fs-simple-view-help = 始めるのに必要なボタン、メニュー、設定だけを表示します。機能が無効になることはなく、終了すると元のバーに戻ります。
+fs-simple-view-full = 完全版ビューア
+fs-simple-view-more = その他
+fs-simple-view-all-settings = すべての設定を表示
+fs-simple-view-log-in = 選択するにはログインしてください。表示はアカウントごとに異なります。
+fs-simple-view-left = 完全版ビューアに切り替えました。「{ $help }」›「{ $simple }」で戻れます。
+fs-simple-view-offer-title = シンプル表示を使いますか？
+fs-simple-view-offer-text = シンプル表示では、始めるのに必要なボタン、メニュー、設定だけが表示されます。完全版ビューアではすべて表示されます。
+fs-simple-view-offer-later = 初期設定またはヘルプメニューからいつでも切り替えられます。
+fs-simple-view-offer-simple = シンプル表示を使う
+fs-simple-view-offer-not-now = 今はしない
+fs-simple-view-pay-why = シンプル表示では、すべての支払いを確認します。
+fs-simple-view-pay-dont-ask = 次の金額までの支払いは確認しない
+fs-simple-view-pay-small = 少額の支払いは確認しない
+fs-simple-view-pay-small-help = シンプル表示では、すべての支払いを確認します。オンにすると、下の金額までの支払いはすぐに実行されます。
+fs-simple-view-pay-limit = 確認しない金額の上限
+
 # Folderstorm: gesture boards (folderstorm/gesture_boards, World › Gesture board…)
 fs-gesture-board-title = ジェスチャーボード
 fs-gesture-board-menu = ジェスチャーボード…
@@ -3097,6 +3116,7 @@ fs-search-characters = 複数 アカウント サブアカウント サブ垢 �
 fs-search-chat-upload = 画像 アップロード 写真 スクリーンショット 貼り付け ドロップ 共有 リンク Zipline ホスト
 fs-search-outfit-safety = アウトフィット 安全 着用 誤クリック 置き換え 保護
 fs-search-background-alerts = アラート 通知 サウンド 音 バックグラウンド キャラクター 複数アカウント セッションホスト wav ogg
+fs-search-simple-view = シンプル 簡単 初心者 新規 モード 表示 ボタン メニュー 完全版 支払い 確認
 
 ui-options-place-bar-stretch = 場所バーを右に伸ばす
 ui-options-place-bar-stretch-help = 場所アイランドがアカウントアイランドまで伸びます。オフにすると表示内容に合わせた幅になります。

@@ -2683,6 +2683,25 @@ fs-keys-desktop-shortcuts = Show or hide the desktop shortcuts
 fs-keys-desktop-focus = Focus the desktop
 fs-keys-desktop-taskbar = Focus the taskbar
 
+# Folderstorm: Simple view (folderstorm/simple_view, Preferences › Aurora and Help › Simple view)
+fs-simple-view = Simple view
+fs-simple-view-help = Shows only what you need to get started: fewer buttons, menus and settings. Nothing is switched off, and your own bars come back when you leave it.
+fs-simple-view-full = Full viewer
+fs-simple-view-more = More
+fs-simple-view-all-settings = Show all settings
+fs-simple-view-log-in = Log in to choose: each account has its own view.
+fs-simple-view-left = This is the full viewer. { $help } › { $simple } takes you back.
+fs-simple-view-offer-title = Would you like Simple view?
+fs-simple-view-offer-text = Simple view shows only the buttons, menus and settings you need to get started. The full viewer shows everything.
+fs-simple-view-offer-later = You can switch at any time in Preferences or in the Help menu.
+fs-simple-view-offer-simple = Use Simple view
+fs-simple-view-offer-not-now = Not now
+fs-simple-view-pay-why = Simple view confirms every payment.
+fs-simple-view-pay-dont-ask = Don't ask again for payments up to
+fs-simple-view-pay-small = Pay small amounts without asking
+fs-simple-view-pay-small-help = Simple view confirms every payment. With this on, payments up to the amount below are made at once.
+fs-simple-view-pay-limit = Pay without asking up to
+
 # Folderstorm: gesture boards (folderstorm/gesture_boards, World › Gesture board…)
 fs-gesture-board-title = Gesture board
 fs-gesture-board-menu = Gesture board…
@@ -3393,6 +3412,7 @@ fs-search-characters = multiple accounts alts alt characters character multibox 
 fs-search-chat-upload = image upload picture photo screenshot paste drop share link Zipline host
 fs-search-outfit-safety = outfit safety wear misclick replace protect
 fs-search-background-alerts = alert alerts sound sounds notification ding chime beep background alt alts characters session host wav ogg
+fs-search-simple-view = simple easy basic beginner newbie new resident mode view fewer buttons menus full viewer payment confirm ask
 
 ui-options-place-bar-stretch = Stretch the place bar to the right
 ui-options-place-bar-stretch-help = The place island reaches the account island; off, it is as wide as what it shows.
