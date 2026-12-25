@@ -787,6 +787,8 @@ pub struct Settings {
     pub folderstorm_workspaces: crate::folderstorm::workspaces::Store,
     // Folderstorm: gesture boards (folderstorm/gesture_boards), per account
     pub folderstorm_gesture_boards: crate::folderstorm::gesture_boards::store::Store,
+    // Folderstorm: event reminders (folderstorm/reminders), per account
+    pub folderstorm_reminders: crate::folderstorm::reminders::store::Store,
     // Folderstorm: the margins' desktop (folderstorm/desktop)
     pub folderstorm_desktop: crate::folderstorm::desktop::Desktop,
     // Folderstorm: automatic backups of the account's setup (folderstorm/backup)
@@ -2960,8 +2962,9 @@ impl Default for Settings {
             folderstorm_workspaces: Default::default(),  // Folderstorm: layouts
             // Folderstorm: gesture boards
             folderstorm_gesture_boards: Default::default(),
-            folderstorm_desktop: Default::default(), // Folderstorm: the margins' desktop
-            folderstorm_backup: Default::default(),  // Folderstorm: automatic backups
+            folderstorm_reminders: Default::default(), // Folderstorm: event reminders
+            folderstorm_desktop: Default::default(),   // Folderstorm: the margins' desktop
+            folderstorm_backup: Default::default(),    // Folderstorm: automatic backups
             crosshair: Default::default(),
             pointer: Default::default(),
             joystick: Default::default(),
@@ -4670,6 +4673,7 @@ impl Settings {
             graphics_saved: old.graphics_saved,
             folderstorm_workspaces: old.folderstorm_workspaces, // Folderstorm: layouts are user content too
             folderstorm_gesture_boards: old.folderstorm_gesture_boards, // Folderstorm: gesture boards too
+            folderstorm_reminders: old.folderstorm_reminders,   // Folderstorm: event reminders too
             folderstorm_desktop: old.folderstorm_desktop,       // Folderstorm: the desktop's shortcuts too
             // Reset this avatar's hover and transcript folder options while keeping other accounts.
             hover_height_accounts: old.hover_height_accounts,

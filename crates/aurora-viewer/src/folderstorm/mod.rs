@@ -17,6 +17,7 @@ pub mod login_screen;
 pub mod margin_pointer;
 pub mod photo_viewport;
 pub mod pick_picture;
+pub mod reminders;
 pub mod rez_overrides;
 pub mod viewport;
 pub mod workspaces;

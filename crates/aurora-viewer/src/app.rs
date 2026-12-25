@@ -263,6 +263,7 @@ mod folders;
 mod folderstorm_desktop; // Folderstorm: the margins' desktop (folderstorm/desktop)
 mod folderstorm_folder_upload; // Folderstorm: folder upload (folderstorm/folder_upload)
 mod folderstorm_gesture_boards; // Folderstorm: gesture boards (folderstorm/gesture_boards)
+mod folderstorm_reminders; // Folderstorm: event reminders (folderstorm/reminders)
 mod folderstorm_viewport;
 mod folderstorm_workspaces; // Folderstorm: layouts (folderstorm/workspaces)
 mod hover_pick;
@@ -12885,6 +12886,7 @@ impl App {
         if !matches!(self.screen, Screen::World) {
             ui::appearance::previous_look::forget(&self.egui_ctx);
         }
+        self.folderstorm_reminders_due(); // Folderstorm: event reminders, also for a hibernating character
         let Some(mut gfx) = self.gfx.take() else {
             return;
         };
@@ -23234,6 +23236,7 @@ impl App {
                 ui::inventory::view::set_picker_sort(&ctx, self.settings.inventory.sort);
                 timed!("show_gestures", self.show_gestures(&ctx, &p));
                 self.folderstorm_gesture_boards(&ctx, &p); // Folderstorm: gesture boards
+                self.folderstorm_reminders(&ctx, &p); // Folderstorm: event reminders
                 self.folderstorm_desktop(&ctx, &p, &mut a); // Folderstorm: the margins' desktop
                 timed!("show_texture_library", self.show_texture_library(&ctx, &p));
                 // the dual-panel layout, from the toolbar or the window's button
@@ -23696,6 +23699,10 @@ impl App {
                 let had_notifications = self.world.notifications.listed().next().is_some();
                 for (id, r) in answers {
                     if self.region_restart_bell_answer(id, &r) {
+                        continue;
+                    }
+                    // Folderstorm: an event reminder's buttons
+                    if self.folderstorm_reminder_answer(id, &r) {
                         continue;
                     }
                     self.update_notice_answer(id, &r);
