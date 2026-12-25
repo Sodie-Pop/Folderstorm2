@@ -4,7 +4,7 @@
 
 use super::apply::{self, Plan};
 use super::file::{Backup, Entry, Kind, ReadError};
-use super::section::{Env, Mode, Target};
+use super::section::{Env, How, Mode, Outcome, Target};
 use super::{Account, folder, secrets, sections};
 use crate::folderstorm::desktop::store::Target as Opens;
 use crate::folderstorm::workspaces::context::{Hud, Huds};
@@ -514,6 +514,79 @@ fn full_of_secrets() -> (Settings, Vec<&'static str>) {
         "/cap/",
     ];
     (s, sentinels)
+}
+
+/// The session host's file as it is on the disk.
+fn host_file(main: &Path) -> std::path::PathBuf {
+    main.join(folderstorm_brand::SESSION_HOST_FILE)
+}
+
+fn import_characters(main: &Path, slots: Value) -> Result<Outcome, String> {
+    let mut settings = Settings::default();
+    let mut target = Target {
+        settings: &mut settings,
+        main_config: main,
+    };
+    let how = How {
+        mode: Mode::Merge,
+        source: Some(ME),
+        target: Some(ME),
+        skip_inventory: false,
+    };
+    sections::find("session_host").expect("section").import(&mut target, slots, &how)
+}
+
+/// Characters that cannot be read are said to be missing from the backup,
+/// and an import never replaces them.
+#[test]
+fn a_session_host_file_that_cannot_be_read_is_said_and_never_replaced() {
+    let (config, main) = (Scratch::new(), Scratch::new());
+    let settings = Settings::default();
+    let incoming = || json!([{ "slot": 1, "profile": "carol" }]);
+    // no file: nothing to write, nothing to say
+    let backup = capture(&settings, Some(me()), &main.0, &config.0);
+    assert!(!backup.values.contains_key("session_host") && backup.unread.is_empty());
+    // cut short, or something else in its place
+    let cut = br#"{"slots":[{"slot":0,"profile":"alice"#;
+    std::fs::write(host_file(&main.0), cut).expect("written");
+    let backup = capture(&settings, Some(me()), &main.0, &config.0);
+    assert!(!backup.values.contains_key("session_host"));
+    assert_eq!(backup.unread.len(), 1);
+    assert!(import_characters(&main.0, incoming()).is_err());
+    assert_eq!(std::fs::read(host_file(&main.0)).expect("read"), cut);
+}
+
+/// One value of a newer build costs that value, not the characters.
+#[test]
+fn a_newer_session_host_file_keeps_its_characters_in_a_backup_and_an_import() {
+    let (config, main) = (Scratch::new(), Scratch::new());
+    let newer = json!({
+        "slots": [{ "slot": 0, "profile": "alice" }],
+        "settings_window": { "section": "a-newer-section" }
+    });
+    std::fs::write(host_file(&main.0), newer.to_string()).expect("written");
+    let backup = capture(&Settings::default(), Some(me()), &main.0, &config.0);
+    assert_eq!(backup.values["session_host"][0]["profile"], "alice");
+    assert!(backup.unread.is_empty());
+    import_characters(&main.0, json!([{ "slot": 1, "profile": "carol" }])).expect("imported");
+    let names: Vec<Value> = host_slots(&main.0).iter().map(|s| s["profile"].clone()).collect();
+    assert_eq!(names, ["alice", "carol"]);
+    let kept = std::fs::read(crate::tolerant::backup_path(&host_file(&main.0))).expect("copied aside");
+    assert_eq!(kept, newer.to_string().into_bytes());
+}
+
+/// While a session host runs, its file is its own.
+#[test]
+fn the_characters_are_not_imported_while_a_session_host_runs() {
+    let main = Scratch::new();
+    session_host(&main.0, json!([{ "slot": 0, "profile": "alice" }]));
+    let host = std::fs::File::create(main.0.join(folderstorm_brand::SESSION_HOST_LOCK)).expect("lock file");
+    host.lock().expect("locked");
+    assert!(import_characters(&main.0, json!([{ "slot": 1, "profile": "carol" }])).is_err());
+    assert_eq!(host_slots(&main.0).len(), 1);
+    drop(host);
+    import_characters(&main.0, json!([{ "slot": 1, "profile": "carol" }])).expect("imported");
+    assert_eq!(host_slots(&main.0).len(), 2);
 }
 
 #[test]

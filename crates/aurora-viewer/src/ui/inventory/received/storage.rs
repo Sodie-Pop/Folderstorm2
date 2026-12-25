@@ -16,30 +16,14 @@ impl Storage {
         let (loaded_tx, loaded) = crossbeam_channel::unbounded();
         let (writer, writes) = crossbeam_channel::unbounded::<Saved>();
         let worker = std::thread::Builder::new().name("aurora-received-read".into()).spawn(move || {
-            let saved = match std::fs::read(&path) {
-                Ok(bytes) => {
-                    crate::disk_io::read(crate::disk_io::Origin::Other, bytes.len());
-                    serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-                        log::warn!("Cannot read received inventory state: {error}");
-                        Saved::default()
-                    })
-                }
-                Err(error) => {
-                    if error.kind() != std::io::ErrorKind::NotFound {
-                        log::warn!("Cannot read received inventory state: {error}");
-                    }
-                    Saved::default()
-                }
-            };
+            // Folderstorm: an unreadable file is kept, not replaced (folderstorm/small_files.rs)
+            let saved = crate::folderstorm::small_files::json::<Saved>(&path, "received inventory state").unwrap_or_default();
             let _ = loaded_tx.send(saved);
             // a refused write is tried again, and once more when the
             // storage goes (save_retry)
             crate::save_retry::write_latest("received inventory state", &writes, |saved| {
-                if let Some(parent) = path.parent() {
-                    std::fs::create_dir_all(parent)?;
-                }
                 let bytes = serde_json::to_vec(saved).map_err(std::io::Error::other)?;
-                crate::atomic_file::write(&path, &bytes)
+                crate::folderstorm::small_files::publish(&path, &bytes) // Folderstorm: was atomic_file::write
             });
         });
         match worker {

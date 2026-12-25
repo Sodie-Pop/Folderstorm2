@@ -159,13 +159,11 @@ impl Default for Service {
 /// Write `bytes` to `path` in `dir` through a temporary file, so that a
 /// failure leaves no half-written pose in the library.
 pub(super) fn write_atomic(dir: &Path, path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let temp = dir.join(format!("{}.tmp", Uuid::new_v4()));
-    std::fs::write(&temp, bytes).map_err(|e| e.to_string())?;
-    if let Err(e) = std::fs::rename(&temp, path) {
-        let _ = std::fs::remove_file(&temp);
-        return Err(e.to_string());
-    }
-    Ok(())
+    // Folderstorm: flushed before the rename, so that a hard reset of the PC
+    // does not leave an empty file in the pose's place
+    std::fs::create_dir_all(dir)
+        .and_then(|()| crate::atomic_file::write(path, bytes))
+        .map_err(|e| e.to_string())
 }
 pub(super) fn read(path: &Path) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
@@ -423,7 +421,7 @@ impl Service {
                         write_atomic(dir, &path, &bytes)?;
                         let with_bvh = bvh.is_some();
                         if let Some(bvh) = bvh {
-                            std::fs::write(&bvh_path, bvh).map_err(|e| e.to_string())?;
+                            write_atomic(dir, &bvh_path, bvh.as_ref())?; // Folderstorm: was std::fs::write
                         }
                         if pick && dir != root {
                             Output::SavedTo(path, with_bvh)

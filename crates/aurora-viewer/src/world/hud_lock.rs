@@ -37,21 +37,8 @@ impl HudLocks {
         let (loaded_tx, loaded) = mpsc::unbounded();
         let (writer, writes) = mpsc::unbounded::<(Uuid, bool)>();
         let worker = std::thread::Builder::new().name("aurora-hud-locks".into()).spawn(move || {
-            let mut saved: HashSet<Uuid> = match std::fs::read(&path) {
-                Ok(bytes) => match serde_json::from_slice(&bytes) {
-                    Ok(saved) => saved,
-                    Err(error) => {
-                        log::warn!("Cannot read HUD locks: {error}");
-                        crate::tolerant::backup(&path);
-                        HashSet::new()
-                    }
-                },
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => HashSet::new(),
-                Err(error) => {
-                    log::warn!("Cannot read HUD locks: {error}");
-                    HashSet::new()
-                }
-            };
+            // Folderstorm: an unreadable file is kept, not replaced (folderstorm/small_files.rs)
+            let mut saved: HashSet<Uuid> = crate::folderstorm::small_files::json(&path, "HUD locks").unwrap_or_default();
             saved.remove(&Uuid::nil());
             let _ = loaded_tx.send(saved.clone());
             while let Ok((item, locked)) = writes.recv() {
@@ -59,19 +46,12 @@ impl HudLocks {
                 while let Ok((item, locked)) = writes.try_recv() {
                     apply(&mut saved, item, locked);
                 }
-                let save = || -> Result<(), Box<dyn std::error::Error>> {
-                    if let Some(parent) = path.parent() {
-                        std::fs::create_dir_all(parent)?;
-                    }
-                    let mut items: Vec<_> = saved.iter().copied().collect();
-                    items.sort_unstable();
-                    let tmp = path.with_extension("json.tmp");
-                    std::fs::write(&tmp, serde_json::to_vec(&items)?)?;
-                    std::fs::rename(tmp, &path)?;
-                    Ok(())
-                };
-                if let Err(error) = save() {
-                    log::warn!("Cannot save HUD locks: {error}");
+                let mut items: Vec<_> = saved.iter().copied().collect();
+                items.sort_unstable();
+                // Folderstorm: replaced at once, a refused write tried again (folderstorm/small_files.rs)
+                match serde_json::to_vec(&items) {
+                    Ok(bytes) => crate::folderstorm::small_files::write(&path, "HUD locks", bytes),
+                    Err(error) => log::warn!("Cannot save HUD locks: {error}"),
                 }
             }
         });

@@ -8,6 +8,7 @@
 //! closed (its lock is free).
 
 use super::super::section::{Env, Exported, How, Mode, Outcome, Section, Target};
+use crate::atomic_file::Published;
 use ::folderstorm_session::host::{Config, SlotConfig};
 use ::folderstorm_session::ipc::MAX_SLOTS;
 use aurora_i18n::tr;
@@ -23,27 +24,37 @@ fn path(main: &Path) -> std::path::PathBuf {
     main.join(folderstorm_brand::SESSION_HOST_FILE)
 }
 
-/// The host's file, as the host reads it; None when there is none.
-fn read(main: &Path) -> Option<Config> {
-    let bytes = std::fs::read(path(main)).ok()?;
-    serde_json::from_slice::<Config>(&bytes).ok()
+/// The host's file, as the host reads it (a value of a newer build costs
+/// that value only): None when there is none, an error when it is there and
+/// cannot be read, which is never taken for a host without characters.
+fn read(main: &Path) -> std::io::Result<Option<crate::tolerant::Read<Config>>> {
+    match crate::atomic_file::read_published(&path(main)) {
+        Published::Bytes(bytes) => crate::tolerant::from_slice(&bytes, folderstorm_brand::SESSION_HOST_FILE)
+            .map(Some)
+            .ok_or_else(|| std::io::ErrorKind::InvalidData.into()),
+        Published::Absent => Ok(None),
+        Published::Refused(e) => Err(e),
+    }
 }
 
-/// Whether a session host has its settings folder now.
-fn host_running(main: &Path) -> bool {
-    let Ok(file) = std::fs::OpenOptions::new()
-        .write(true)
-        .open(main.join(folderstorm_brand::SESSION_HOST_LOCK))
-    else {
-        return false;
-    };
-    match file.try_lock() {
-        Ok(()) => {
-            let _ = file.unlock();
-            false
+/// The session host's hold on its settings folder, taken while its file is
+/// changed so that none starts meanwhile. None when a host has it, or when
+/// that cannot be told: the file is then left alone.
+fn hold(main: &Path) -> Option<std::fs::File> {
+    let file = std::fs::create_dir_all(main).and_then(|()| {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(main.join(folderstorm_brand::SESSION_HOST_LOCK))
+    });
+    match file.map(|file| file.try_lock().map(|()| file)) {
+        Ok(Ok(file)) => Some(file),
+        Ok(Err(std::fs::TryLockError::WouldBlock)) => None,
+        Ok(Err(std::fs::TryLockError::Error(e))) | Err(e) => {
+            log::warn!("backup: the session host's lock was not taken ({e})");
+            None
         }
-        Err(std::fs::TryLockError::WouldBlock) => true,
-        Err(std::fs::TryLockError::Error(_)) => false,
     }
 }
 
@@ -65,20 +76,38 @@ impl Section for Characters {
     }
 
     fn export(&self, env: &Env) -> Option<Exported> {
-        let config = read(env.main_config)?;
+        let config = read(env.main_config).ok()??.value;
         let list: Vec<Value> = config.slots.iter().map(entry).filter(Value::is_object).collect();
         Some(Exported::value(Value::Array(list)))
+    }
+
+    fn unreadable(&self, env: &Env) -> bool {
+        read(env.main_config).is_err()
     }
 
     fn import(&self, target: &mut Target, value: Value, how: &How) -> Result<Outcome, String> {
         let Value::Array(items) = value else {
             return Err(tr!("fs-backup-unreadable").to_owned());
         };
-        if host_running(target.main_config) {
+        // (held until the file is written)
+        let Some(_hold) = hold(target.main_config) else {
             return Err(tr!("fs-backup-host-running").to_owned());
-        }
+        };
         let mut out = Outcome::default();
-        let mut config = read(target.main_config).unwrap_or_default();
+        let mut config = match read(target.main_config) {
+            Ok(None) => Config::default(),
+            Ok(Some(read)) => {
+                if read.repaired() {
+                    crate::tolerant::backup(&path(target.main_config));
+                }
+                read.value
+            }
+            // the characters of this PC may be in it: nothing replaces them
+            Err(e) => {
+                log::warn!("backup: the session host's file does not read ({e})");
+                return Err(tr!("fs-backup-unreadable").to_owned());
+            }
+        };
         let mut incoming = Vec::new();
         for item in items {
             let Value::Object(item) = item else { continue };
