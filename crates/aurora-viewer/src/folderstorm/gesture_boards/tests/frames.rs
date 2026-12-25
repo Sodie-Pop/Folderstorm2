@@ -583,7 +583,13 @@ fn a_line_of_chat_is_added_sent_and_edited() {
 fn the_other_tiles_are_added_and_ask_what_they_do() {
     use super::super::store::Act;
     let mut bench = Bench::new(vec2(600.0, 300.0));
-    crate::world::appearance::seed_demo(&mut bench.inv, id(42));
+    // (without a root the inventory counts as not loaded yet)
+    bench.inv.root = id(90_000);
+    for folder in bench.inv.folders.values_mut() {
+        if folder.info.parent.is_nil() && !folder.library {
+            folder.info.parent = id(90_000);
+        }
+    }
     let landmark = id(400);
     bench.inv.add_items(vec![item(400, id(8000), "Beach club", 3, id(1400))]);
     let board = bench.account.new_board("Empty").expect("board");
@@ -606,13 +612,8 @@ fn the_other_tiles_are_added_and_ask_what_they_do() {
             bench.click(bench.at(row));
         }
     }
-    let outfit = bench
-        .inv
-        .folders
-        .iter()
-        .find(|(_, f)| f.info.type_default == 47)
-        .map(|(id, f)| (*id, f.info.name.clone()))
-        .expect("the demo has an outfit");
+    // (an outfit of the demo)
+    let outfit = (id(704), bench.inv.folders[&id(704)].info.name.clone());
     // (above the line at the bottom that says what a drop did)
     let empty = bench.rect(tr!("fs-gesture-board-title")).center() + vec2(200.0, 170.0);
     for carried in [landmark, outfit.0] {
