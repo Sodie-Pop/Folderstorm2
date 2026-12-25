@@ -216,15 +216,30 @@ impl App {
     }
 }
 
-/// Tells Preferences where the window and the monitors are, about once a
-/// second (listing the monitors is a system call): the "Fit to a monitor"
-/// buttons and the diagram. In a demo run, `AURORA_DEMO_MONITORS` pretends
-/// the monitors (`crate::folderstorm::diagram::parse_demo_monitors`).
-pub(super) fn publish_monitors(ctx: &egui::Context, window: &winit::window::Window, frame: u64) {
+/// How often the monitors are listed ([`publish_monitors`]).
+const MONITORS_EVERY: Duration = Duration::from_secs(1);
+
+/// Whether the monitors listed at `last` are to be listed again at `now`.
+fn monitors_due(last: Option<Instant>, now: Instant) -> bool {
+    last.is_none_or(|at| now.saturating_duration_since(at) >= MONITORS_EVERY)
+}
+
+/// Tells Preferences where the window and the monitors are, once a second
+/// whatever the frame rate (listing the monitors is a system call), and not
+/// while the window is minimised: the "Fit to a monitor" buttons and the
+/// diagram. In a demo run, `AURORA_DEMO_MONITORS` pretends the monitors
+/// (`crate::folderstorm::diagram::parse_demo_monitors`).
+pub(super) fn publish_monitors(ctx: &egui::Context, window: &winit::window::Window) {
     use crate::folderstorm::diagram::{self, Desktop, Monitor};
-    if !frame.is_multiple_of(60) {
+    let (listed, now) = (egui::Id::unique("folderstorm_monitors_listed"), Instant::now());
+    if !monitors_due(ctx.data(|d| d.get_temp(listed)), now) {
         return;
     }
+    // (listed once at the start all the same: the workspaces wait for it)
+    if diagram::desktop_known(ctx) && window.is_minimized() == Some(true) {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(listed, now));
     let size = window.inner_size();
     let size = (size.width, size.height);
     let desktop = match diagram::demo_monitors() {
@@ -263,8 +278,18 @@ pub(super) fn window_view_proj(vp: glam::Mat4, rect: Option<[u32; 4]>, window: (
 
 #[cfg(test)]
 mod tests {
-    use super::window_view_proj;
+    use super::{MONITORS_EVERY, monitors_due, window_view_proj};
     use glam::{Mat4, Vec4};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn the_monitors_are_listed_by_the_clock() {
+        let start = Instant::now();
+        assert!(monitors_due(None, start), "never listed");
+        assert!(!monitors_due(Some(start), start + Duration::from_millis(16)));
+        assert!(!monitors_due(Some(start), start + MONITORS_EVERY - Duration::from_millis(1)));
+        assert!(monitors_due(Some(start), start + MONITORS_EVERY));
+    }
 
     fn ndc(m: Mat4, x: f32, y: f32) -> (f32, f32) {
         let c = m * Vec4::new(x, y, 0.5, 1.0);
