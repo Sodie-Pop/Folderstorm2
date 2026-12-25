@@ -114,7 +114,7 @@ impl App {
             Target::Layout(name) => layouts::ask(ctx, layouts::Request::Apply(name)),
             // (@startim is checked there)
             Target::Friend(id) => self.open_conversation_to_type(id),
-            Target::Outfit(id) => self.desktop_wear_outfit(id, no_inventory),
+            Target::Outfit(id) => self.desktop_wear_outfit(id, false, no_inventory),
             Target::Landmark(id) => {
                 let facts = self.desktop_facts(ctx);
                 self.desktop_open_item(id, &facts, no_inventory);

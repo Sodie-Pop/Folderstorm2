@@ -417,11 +417,12 @@ missing buttons at the end of the bottom bar and the offer then stays away
 `new` two cards come first marked "New", and no longer at the next opening.
 Without the variable the window never opens by itself.
 
-**Gesture boards (Folderstorm2).** `AURORA_DEMO_GESTURE_BOARDS=1` adds a few
+**Action board (Folderstorm2; first called gesture boards).** `AURORA_DEMO_GESTURE_BOARDS=1` adds a few
 gestures and sounds to the demo's inventory, seeds two boards in the demo's
 own settings ("Greetings": gestures and sounds, a label, colours, a tile of
-its own size and one whose item is gone; "Party") and opens World › Gesture
-board…. `full` turns *Show full names* on; `pages` makes the window small, so
+its own size and one whose item is gone; "Party"; "Actions": a landmark,
+lines of chat, an outfit, a workspace and a command) and opens World › Action
+board…. `actions` shows the board "Actions"; `full` turns *Show full names* on; `pages` makes the window small, so
 that the board has pages; `search` opens the search on all the boards with
 "wave" typed; `play` plays a gesture's tile and a sound's tile at frame 300
 (the log says "demo sound trigger"); `folder` adds a folder "Party pack" to
@@ -432,6 +433,7 @@ summary shows under the tiles):
 
 ```bash
 AURORA_DEMO=1 AURORA_DEMO_GESTURE_BOARDS=1 cargo run -p aurora-viewer -- --title "Test gesture boards"
+AURORA_DEMO=1 AURORA_DEMO_GESTURE_BOARDS=actions cargo run -p aurora-viewer -- --title "Test action board"
 AURORA_DEMO=1 AURORA_DEMO_GESTURE_BOARDS=pages cargo run -p aurora-viewer -- --title "Test gesture board pages"
 AURORA_DEMO=1 AURORA_DEMO_GESTURE_BOARDS=folder cargo run -p aurora-viewer -- --title "Test gesture board folder"
 ```

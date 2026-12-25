@@ -23951,7 +23951,7 @@ impl App {
                 );
                 ui::inventory::view::set_picker_sort(&ctx, self.settings.inventory.sort);
                 timed!("show_gestures", self.show_gestures(&ctx, &p));
-                self.folderstorm_gesture_boards(&ctx, &p); // Folderstorm: gesture boards
+                self.folderstorm_gesture_boards(&ctx, &p, &mut a); // Folderstorm: gesture boards
                 self.folderstorm_reminders(&ctx, &p); // Folderstorm: event reminders
                 self.folderstorm_left_in_world(&ctx, &p); // Folderstorm: no-copy items left in-world
                 self.folderstorm_tour(&ctx, &p); // Folderstorm: Help › what the fork adds

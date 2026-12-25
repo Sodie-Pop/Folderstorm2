@@ -14,7 +14,7 @@
 //! folder twice.
 
 use super::store::{Account, Error, MAX_TILES};
-use super::{Item, resolve};
+use super::{Item, Kind, resolve};
 use crate::world::inventory::{FetchState, Inventory, actions as rules};
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -100,7 +100,7 @@ pub fn collect(inv: &Inventory, cargo: &[Uuid]) -> Found {
     for root in roots {
         let Some(folder) = folder_of(inv, root) else {
             items_looked_at += 1;
-            take_item(inv, root, &mut found, &mut seen_originals);
+            take_item(inv, root, true, &mut found, &mut seen_originals);
             continue;
         };
         // (folder, refused: its items are of the Library or the Trash)
@@ -132,7 +132,7 @@ pub fn collect(inv: &Inventory, cargo: &[Uuid]) -> Found {
                     break;
                 }
                 items_looked_at += 1;
-                take_item(inv, item, &mut found, &mut seen_originals);
+                take_item(inv, item, false, &mut found, &mut seen_originals);
             }
             let mut children: Vec<Uuid> = f
                 .children
@@ -159,8 +159,9 @@ pub fn collect(inv: &Inventory, cargo: &[Uuid]) -> Found {
 }
 
 /// One item of a folder (or dropped alone): a gesture or a sound the board
-/// takes, or one it refuses, or something else.
-fn take_item(inv: &Inventory, item: Uuid, found: &mut Found, seen: &mut HashSet<Uuid>) {
+/// takes, or one it refuses, or something else. A landmark is taken when it
+/// was dropped itself (`alone`), not with the folder it is in.
+fn take_item(inv: &Inventory, item: Uuid, alone: bool, found: &mut Found, seen: &mut HashSet<Uuid>) {
     let Some(it) = inv.items.get(&item) else {
         return;
     };
@@ -170,6 +171,7 @@ fn take_item(inv: &Inventory, item: Uuid, found: &mut Found, seen: &mut HashSet<
         return;
     }
     match resolve(inv, item) {
+        Item::Ready { kind: Kind::Landmark, .. } if !alone => found.other += 1,
         Item::Ready { original, .. } => {
             if seen.insert(original) {
                 found.items.push((item, original));
@@ -181,7 +183,7 @@ fn take_item(inv: &Inventory, item: Uuid, found: &mut Found, seen: &mut HashSet<
         // a broken link: refused when it was a gesture's or a sound's
         // (its inventory type tells), else another kind of item
         Item::Missing if matches!(it.inv_type, 1 | 20) => found.refused += 1,
-        Item::Missing | Item::Other => found.other += 1,
+        Item::Missing | Item::Other | Item::Gone(_) => found.other += 1,
     }
 }
 

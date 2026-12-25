@@ -1,14 +1,15 @@
-//! The board window's dialogs: a tile's editor (label, colour, size), the
-//! Add picker, a board's name (new, rename, duplicate), its deletion and
+//! The board window's dialogs: a tile's editor (what it sends or wears,
+//! label, colour, size), the Add picker, the lists of outfits, workspaces
+//! and commands, a board's name (new, rename, duplicate), its deletion and
 //! its settings (the size of all its tiles, full names, tiles per page).
 //! Editing a tile is staged until Save (Folderstorm (C++): "Save commits,
 //! Cancel leaves it unchanged"); the board's settings apply as they are
 //! moved, so that the tiles can be watched while they resize.
 
 use super::layout;
-use super::store::{self, Account, Board};
-use super::window::{Facts, View};
-use super::{Item, Kind, resolve};
+use super::store::{self, Account, Act, Board, To};
+use super::window::{Facts, View, said};
+use super::{Item, Kind, look_up};
 use crate::theme::Palette;
 use crate::ui::widgets::{self, ActionKind, Modal, action_button, action_button_if};
 use crate::world::inventory::actions as rules;
@@ -27,8 +28,10 @@ pub(super) enum Dialog {
     Settings(u32),
     /// A tile's editor.
     Edit(Box<Editor>),
-    /// Add gestures and sounds.
+    /// Add gestures, sounds and landmarks.
     Add(Box<Picker>),
+    /// Add an outfit, a workspace or a command.
+    Choose(Box<Choice>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,7 +44,15 @@ pub(super) enum Purpose {
 #[derive(Clone)]
 pub(super) struct Editor {
     board: u32,
-    tile: u32,
+    /// None: a new tile.
+    tile: Option<u32>,
+    /// What a tile without an item does; its line and its channel, or how
+    /// its outfit is worn, are edited here.
+    act: Option<Act>,
+    /// The channel typed, kept while another way to speak is chosen.
+    channel: i32,
+    /// The line takes the keyboard.
+    focus: bool,
     /// Empty: the item's name.
     label: String,
     color: Option<[u8; 3]>,
@@ -49,13 +60,26 @@ pub(super) struct Editor {
     size: [f32; 2],
 }
 
+/// The list an outfit, a workspace or a command is chosen from.
+#[derive(Clone)]
+pub(super) struct Choice {
+    board: u32,
+    kind: Kind,
+    filter: String,
+    /// An outfit is added to what is worn, instead of replacing it.
+    add: bool,
+    /// What can be chosen, for this inventory generation.
+    rows: Vec<(String, Act)>,
+    generation: Option<u64>,
+}
+
 #[derive(Clone, Default)]
 pub(super) struct Picker {
-    /// 0 all, 1 gestures, 2 sounds.
+    /// 0 all, 1 gestures, 2 sounds, 3 landmarks.
     kind: usize,
     filter: String,
     chosen: BTreeSet<Uuid>,
-    /// The user's gestures and sounds (name, kind), for this inventory
+    /// The user's gestures, sounds and landmarks (name, kind), for this inventory
     /// generation.
     rows: Vec<(Uuid, String, Kind)>,
     generation: Option<u64>,
@@ -90,12 +114,48 @@ impl Dialog {
         Dialog::Add(Box::default())
     }
 
+    /// A new tile that sends a line.
+    pub(super) fn new_text(board: u32) -> Self {
+        Dialog::Edit(Box::new(Editor {
+            board,
+            tile: None,
+            act: Some(Act::Text {
+                text: String::new(),
+                to: To::Say,
+            }),
+            channel: 1,
+            focus: true,
+            label: String::new(),
+            color: None,
+            own_size: false,
+            size: store::DEFAULT_TILE,
+        }))
+    }
+
+    /// The list of what a tile of `kind` can do.
+    pub(super) fn choose(board: u32, kind: Kind) -> Self {
+        Dialog::Choose(Box::new(Choice {
+            board,
+            kind,
+            filter: String::new(),
+            add: false,
+            rows: Vec::new(),
+            generation: None,
+        }))
+    }
+
     /// The editor of the tile `tile` of `board`, as it is now.
     pub(super) fn edit(board: &Board, tile: u32) -> Option<Self> {
         let t = board.tile(tile)?;
         Some(Dialog::Edit(Box::new(Editor {
             board: board.id,
-            tile,
+            tile: Some(tile),
+            act: t.act.clone(),
+            channel: match &t.act {
+                Some(Act::Text { to: To::Channel(n), .. }) => *n,
+                _ => 1,
+            },
+            focus: false,
             label: t.label.clone().unwrap_or_default(),
             color: t.color,
             own_size: t.size.is_some(),
@@ -113,7 +173,8 @@ pub(super) fn show(ctx: &egui::Context, p: &Palette, account: &mut Account, fact
         Dialog::Name { purpose, text, select } => name(ctx, p, account, view, *purpose, text, select),
         Dialog::Delete(id) => delete(ctx, p, account, *id),
         Dialog::Settings(id) => settings(ctx, p, account, *id),
-        Dialog::Edit(editor) => edit(ctx, p, account, facts, editor),
+        Dialog::Edit(editor) => edit(ctx, p, account, facts, view, editor),
+        Dialog::Choose(choice) => choose(ctx, p, account, facts, view, choice),
         Dialog::Add(picker) => add(ctx, p, account, facts, view, picker),
     };
     // (a dialog may have opened another, or the search)
@@ -123,6 +184,8 @@ pub(super) fn show(ctx: &egui::Context, p: &Palette, account: &mut Account, fact
 }
 
 fn title(ui: &mut egui::Ui, p: &Palette, text: &str) {
+    // (some are the text of the menu entry that opens the dialog)
+    let text = text.trim_end_matches('…');
     ui.label(RichText::new(text).size(17.0).strong().color(p.ink));
     ui.add_space(6.0);
 }
@@ -295,32 +358,115 @@ fn rgb(c: Color32) -> [u8; 3] {
     [c.r(), c.g(), c.b()]
 }
 
-fn edit(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts, editor: &mut Editor) -> bool {
+/// The line a tile sends and where, or how its outfit is worn.
+fn act_rows(ui: &mut egui::Ui, p: &Palette, act: &mut Act, channel: &mut i32, focus: &mut bool) {
+    match act {
+        Act::Text { text, to } => {
+            ui.label(tr!("fs-gesture-board-text"));
+            let field = ui.add(
+                egui::TextEdit::singleline(text)
+                    .desired_width(f32::INFINITY)
+                    .char_limit(store::MAX_TEXT)
+                    .hint_text(tr!("fs-gesture-board-text-hint")),
+            );
+            if std::mem::take(focus) {
+                field.request_focus();
+            }
+            ui.label(
+                RichText::new(tr!("fs-gesture-board-text-help", mark = store::NAME_MARK))
+                    .color(p.muted)
+                    .small(),
+            );
+            ui.add_space(4.0);
+            let mut way = match to {
+                To::Say => 0,
+                To::Whisper => 1,
+                To::Shout => 2,
+                To::Channel(_) => 3,
+            };
+            ui.horizontal_wrapped(|ui| {
+                widgets::segmented(
+                    ui,
+                    p,
+                    &mut way,
+                    &[
+                        (tr!("fs-gesture-board-say"), true),
+                        (tr!("fs-gesture-board-whisper"), true),
+                        (tr!("fs-gesture-board-shout"), true),
+                        (tr!("fs-gesture-board-channel"), true),
+                    ],
+                );
+                if way == 3 {
+                    ui.add(egui::DragValue::new(channel).range(1..=i32::MAX).speed(0.1));
+                }
+            });
+            *to = [To::Say, To::Whisper, To::Shout, To::Channel(*channel)][way.min(3)];
+            ui.add_space(6.0);
+        }
+        Act::Outfit { add, .. } => {
+            wear_rows(ui, p, add);
+            ui.add_space(6.0);
+        }
+        Act::Workspace { .. } | Act::Command { .. } => {}
+    }
+}
+
+fn wear_rows(ui: &mut egui::Ui, p: &Palette, add: &mut bool) {
+    if widgets::radio(ui, p, !*add, tr!("fs-gesture-board-wear-replace")).clicked() {
+        *add = false;
+    }
+    if widgets::radio(ui, p, *add, tr!("fs-gesture-board-wear-add")).clicked() {
+        *add = true;
+    }
+}
+
+fn edit(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts, view: &mut View, editor: &mut Editor) -> bool {
     let Some(board) = account.board(editor.board) else {
         return false;
     };
-    let Some(tile) = board.tile(editor.tile) else {
-        return false;
-    };
-    let item = resolve(facts.inv, tile.item);
-    let item_name = super::window::label_of(
-        &store::Tile {
-            label: None,
-            ..tile.clone()
+    let item_id = match editor.tile {
+        Some(id) => match board.tile(id) {
+            Some(tile) => tile.item,
+            None => return false,
         },
-        &item,
-    );
+        None => Uuid::nil(),
+    };
+    // the tile as it is edited, without its label: its own name
+    let bare = store::Tile {
+        id: 0,
+        item: item_id,
+        act: editor.act.clone(),
+        label: None,
+        color: None,
+        size: None,
+    };
+    let item = look_up(facts, &bare);
+    let item_name = store::clean_name(&super::window::label_of(&bare, &item));
+    let is_text = matches!(editor.act, Some(Act::Text { .. }));
     let board_size = board.tile;
     let mut close = false;
     let mut save = false;
     let response = Modal::new(egui::Id::unique("fs_gesture_board_edit")).show(ctx, |ui| {
         ui.set_width(380.0);
-        title(ui, p, tr!("fs-gesture-board-edit-title"));
-        ui.label(RichText::new(&item_name).color(p.muted));
+        title(
+            ui,
+            p,
+            if editor.tile.is_some() {
+                tr!("fs-gesture-board-edit-title")
+            } else {
+                tr!("fs-gesture-board-add-text")
+            },
+        );
+        if !is_text {
+            ui.label(RichText::new(&item_name).color(p.muted));
+        }
         if let Some(why) = item.why() {
             ui.label(RichText::new(why).color(p.warn).small());
         }
         ui.add_space(4.0);
+        if let Some(act) = &mut editor.act {
+            act_rows(ui, p, act, &mut editor.channel, &mut editor.focus);
+        }
         ui.label(tr!("fs-gesture-board-label"));
         ui.horizontal(|ui| {
             ui.add(
@@ -382,11 +528,25 @@ fn edit(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts, 
         };
         preview(ui, p, rect, &response, &label, kind, editor.color);
         ui.add_space(8.0);
-        let (ok, cancel) = buttons(ui, p, tr!("common-save"), true);
+        let valid = editor.act.as_ref().is_none_or(Act::valid);
+        let (ok, cancel) = buttons(ui, p, tr!("common-save"), valid);
         save = ok;
         close = ok || cancel;
     });
-    if save && let Some(tile) = account.board_mut(editor.board).and_then(|b| b.tile_mut(editor.tile)) {
+    // a new tile first, then its look as for one that is edited
+    if save
+        && editor.tile.is_none()
+        && let Some(act) = &editor.act
+    {
+        let added = account.add_act(editor.board, act.clone(), None);
+        editor.tile = added.as_ref().ok().and_then(|added| added.added.first().copied());
+        said(ctx, view, added);
+    }
+    if save
+        && let Some(id) = editor.tile
+        && let Some(tile) = account.board_mut(editor.board).and_then(|b| b.tile_mut(id))
+    {
+        tile.act = editor.act.clone().map(Act::normalized);
         let label = store::clean_name(&editor.label);
         tile.label = (!label.is_empty() && label != item_name).then_some(label);
         tile.color = editor.color;
@@ -414,11 +574,12 @@ fn preview(
     ui.painter()
         .rect_stroke(rect, radius, Stroke::new(1.0, p.muted_dim), egui::StrokeKind::Inside);
     let ink = super::window::ink_on(p, fill);
-    let speaker = if kind == Some(Kind::Sound) { layout::SPEAKER } else { 0.0 };
-    if speaker > 0.0 {
+    let mark = kind.and_then(Kind::mark);
+    let speaker = if mark.is_some() { layout::SPEAKER } else { 0.0 };
+    if let Some(mark) = mark {
         widgets::paint_glyph(
             ui.painter(),
-            super::SOUND_ICON,
+            mark,
             egui::pos2(rect.right() - layout::PAD - speaker / 2.0 + 2.0, rect.center().y),
             12.0,
             ink,
@@ -438,19 +599,120 @@ fn preview(
     ui.painter().with_clip_rect(rect).galley(at, galley, ink);
 }
 
-/// The user's gestures and sounds that a board may hold: of their own
+/// What a tile of `kind` can do: the user's outfits, the workspaces, the
+/// commands a shortcut of the margins' desktop can run, by name.
+pub(super) fn choices(facts: &Facts, kind: Kind) -> Vec<(String, Act)> {
+    use crate::folderstorm::desktop::targets::{FolderState, addable, outfit_state};
+    let mut rows: Vec<(String, Act)> = match kind {
+        Kind::Outfit => facts
+            .inv
+            .folders
+            .iter()
+            .filter(|(id, _)| outfit_state(facts.inv, **id) == FolderState::Live)
+            .map(|(id, folder)| {
+                let act = Act::Outfit { folder: *id, add: false };
+                (folder.info.name.clone(), act)
+            })
+            .collect(),
+        Kind::Workspace => facts
+            .workspaces
+            .iter()
+            .map(|name| (name.clone(), Act::Workspace { name: name.clone() }))
+            .collect(),
+        Kind::Command => addable()
+            .into_iter()
+            .filter(|(.., why)| why.is_none())
+            .map(|(id, label, ..)| (label.to_owned(), Act::Command { id: id.to_owned() }))
+            .collect(),
+        _ => Vec::new(),
+    };
+    rows.sort_by_cached_key(|(name, _)| crate::natural_order::key(name));
+    rows
+}
+
+/// A click on a row adds its tile.
+fn choose(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts, view: &mut View, choice: &mut Choice) -> bool {
+    if account.board(choice.board).is_none() {
+        return false;
+    }
+    if choice.generation != Some(facts.inv.generation) {
+        choice.generation = Some(facts.inv.generation);
+        choice.rows = choices(facts, choice.kind);
+    }
+    let (heading, none) = match choice.kind {
+        Kind::Outfit => (tr!("fs-gesture-board-add-outfit"), tr!("fs-gesture-board-no-outfit")),
+        Kind::Workspace => (tr!("fs-gesture-board-add-workspace"), tr!("fs-gesture-board-no-workspace")),
+        _ => (tr!("fs-gesture-board-add-command"), tr!("fs-gesture-board-no-command")),
+    };
+    let mut close = false;
+    let mut chosen = None;
+    let response = Modal::new(egui::Id::unique("fs_gesture_board_choose")).show(ctx, |ui| {
+        ui.set_width(360.0);
+        title(ui, p, heading);
+        if choice.kind == Kind::Outfit {
+            wear_rows(ui, p, &mut choice.add);
+            ui.add_space(4.0);
+        }
+        let width = ui.available_width();
+        widgets::search_text_edit(ui, p, &mut choice.filter, |edit| {
+            edit.hint_text(tr!("fs-gesture-board-filter")).desired_width(width - 8.0)
+        });
+        ui.add_space(4.0);
+        let filter = choice.filter.trim().to_lowercase();
+        let rows: Vec<_> = choice
+            .rows
+            .iter()
+            .filter(|(name, _)| name.to_lowercase().contains(&filter))
+            .collect();
+        let row_height = 24.0;
+        crate::ui::scroll_area::ScrollArea::vertical()
+            .max_height(240.0)
+            .auto_shrink([false, false])
+            .show_rows(ui, row_height, rows.len(), |ui, range| {
+                for (name, act) in &rows[range] {
+                    let size = vec2(ui.available_width(), row_height);
+                    let button = egui::Button::selectable(false, RichText::new(name).color(p.ink))
+                        .truncate()
+                        .min_size(size);
+                    if ui.add(button).clicked() {
+                        chosen = Some(act.clone());
+                    }
+                }
+            });
+        if rows.is_empty() {
+            ui.add(egui::Label::new(RichText::new(none).color(p.muted)).wrap());
+        }
+        ui.add_space(8.0);
+        close = action_button(ui, p, "x", tr!("common-cancel"), ActionKind::Flat, BUTTON).clicked();
+    });
+    if let Some(mut act) = chosen {
+        if let Act::Outfit { add, .. } = &mut act {
+            *add = choice.add;
+        }
+        let added = account.add_act(choice.board, act, None);
+        said(ctx, view, added);
+        close = true;
+    }
+    !(close || response.should_close())
+}
+
+/// The user's gestures, sounds and landmarks that a board may hold: of their own
 /// inventory, not in the Trash, not links (their originals are listed).
 pub(super) fn catalogue(inv: &crate::world::inventory::Inventory) -> Vec<(Uuid, String, Kind)> {
     let mut rows: Vec<_> = inv
         .items
         .values()
-        .filter(|it| matches!(it.asset_type, 1 | 21))
+        .filter(|it| matches!(it.asset_type, 1 | 3 | 21))
         .filter(|it| !rules::library(inv, it.id) && !rules::in_type(inv, it.id, 14))
         .map(|it| {
             (
                 it.id,
                 it.name.clone(),
-                if it.asset_type == 21 { Kind::Gesture } else { Kind::Sound },
+                match it.asset_type {
+                    21 => Kind::Gesture,
+                    3 => Kind::Landmark,
+                    _ => Kind::Sound,
+                },
             )
         })
         .collect();
@@ -485,6 +747,7 @@ fn add(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts, v
                 (tr!("common-all"), true),
                 (tr!("fs-gesture-board-gestures"), true),
                 (tr!("common-sounds"), true),
+                (tr!("fs-gesture-board-landmarks"), true),
             ],
         );
         ui.add_space(4.0);
@@ -498,7 +761,7 @@ fn add(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts, v
             .rows
             .iter()
             .filter(|(_, name, kind)| {
-                (picker.kind == 0 || (picker.kind == 1) == (*kind == Kind::Gesture))
+                [None, Some(Kind::Gesture), Some(Kind::Sound), Some(Kind::Landmark)][picker.kind.min(3)].is_none_or(|k| k == *kind)
                     && (filter.is_empty() || name.to_lowercase().contains(&filter))
             })
             .collect();
@@ -521,8 +784,7 @@ fn add(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts, v
                                 }
                             }
                         });
-                        let icon = if *kind == Kind::Sound { super::SOUND_ICON } else { "hand-move" };
-                        widgets::glyph(ui, icon, if there { p.muted_dim } else { p.muted }, 14.0);
+                        widgets::glyph(ui, kind.icon(), if there { p.muted_dim } else { p.muted }, 14.0);
                         let text = RichText::new(name).color(if there { p.muted_dim } else { p.ink });
                         let label = ui.add(egui::Label::new(text).truncate().sense(Sense::click()));
                         if there {

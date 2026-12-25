@@ -191,6 +191,38 @@ dragging whole folders, with their sub-folders, onto a board.
   ids, play through the paths of the single-item add (decisions 1–3), and
   the walk applies the same rule (`resolve`) to each item.
 
+## The action board (FEATURES row 3.6)
+
+The window is called *Action board* since its tiles do more than play. The
+code, the texts' keys, the toolbar command (`gesture_board`) and the settings'
+field keep their first name, so that boards and toolbars already set up go on
+working.
+
+```text
+Tile { id, item: <inventory item id> | act: Act, label?, color?, size? }
+Act  { do: "text", text, to: "say" | "whisper" | "shout" | { channel: n } }
+     { do: "outfit", folder: <folder id>, add: bool }
+     { do: "workspace", name }
+     { do: "command", id: <toolbar command> }
+```
+
+- **One click does one thing.** No loops, no timers, no several lines.
+- **Text** goes out as a line typed in the nearby chat does
+  (`send_local_chat`), so that `/1 menu`, gestures' triggers, the viewer's
+  own commands and RLVa work the same. `{name}` is the one person selected in
+  People › Near you; with nobody or several selected, or when RLVa hides the
+  name, nothing is sent and a notice says why. Channels are 1 and above.
+- **A landmark** is an inventory item as a gesture is. It asks before the
+  teleport. A folder dropped still gives its gestures and sounds only.
+- **An outfit** (an outfit folder, dropped or chosen) asks first, through
+  outfit safety, then replaces what is worn or is added to it.
+- Landmarks, outfits and commands take the paths and the gates of the margins'
+  desktop (`desktop/targets.rs`), RLVa included.
+- **A workspace** is kept by its name, as a layout is elsewhere: renamed or
+  deleted, its tile says so.
+- A version that does not know an `act` keeps its tile aside (`kept`); this
+  one takes back what an older version put aside.
+
 ## Checkpoints
 
 1. Plan (this file), FEATURES 🔧.

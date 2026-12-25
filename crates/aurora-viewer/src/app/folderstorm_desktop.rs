@@ -178,7 +178,7 @@ impl App {
                 }
                 Request::OpenItem(item) => self.desktop_open_item(item, &facts, no_inventory),
                 Request::TakeOff(item) => self.desktop_take_off(item, no_inventory),
-                Request::WearOutfit(outfit) => self.desktop_wear_outfit(outfit, no_inventory),
+                Request::WearOutfit(outfit) => self.desktop_wear_outfit(outfit, false, no_inventory),
                 Request::ShowItem(item) => {
                     // (show_item_original refuses under @showinv)
                     if no_inventory {
@@ -306,11 +306,12 @@ impl App {
     /// of the Inventory's menu is (`targets::outfit_open`), then asked
     /// through outfit safety; only its answer wears
     /// (`InvAction::Appearance(WearContents)`, from the Inventory's pass,
-    /// to `apply_appearance_action`, where RLVa is checked again).
-    pub(super) fn desktop_wear_outfit(&mut self, outfit: Uuid, no_inventory: bool) {
+    /// to `apply_appearance_action`, where RLVa is checked again). With
+    /// `add` (a tile of the action board), as *Add to Current Outfit* is.
+    pub(super) fn desktop_wear_outfit(&mut self, outfit: Uuid, add: bool, no_inventory: bool) {
         let wearing = self.desktop_wearing_now(false);
         match targets::outfit_open(&self.world.inventory, outfit, Some(&wearing), no_inventory) {
-            Ok(()) => self.inventory_ui.folderstorm_ask_outfit(outfit),
+            Ok(()) => self.inventory_ui.folderstorm_ask_outfit(outfit, add),
             Err(why) => {
                 // what it holds is asked for, as the Inventory's menu
                 // does when it opens on a folder not loaded yet
