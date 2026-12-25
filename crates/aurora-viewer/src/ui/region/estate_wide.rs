@@ -34,7 +34,7 @@ use crate::ui::inventory::InvDrag;
 use crate::ui::sheet::{self, RowText, editable, line, semibold, srow, srow_ext, why};
 use crate::ui::widgets::{self, ActionKind};
 use crate::world::World;
-use crate::world::env_select::{SettingsCatalog, SettingsKind};
+use crate::world::env_select::SettingsKind;
 use crate::world::estate::Role;
 use crate::world::land::EnvSummary;
 use aurora_net::estate::{ESTATE_LAST_LINDEN, ESTATE_MAX_EXPERIENCE_IDS, estate_access as ea, estate_experience as xe};
@@ -744,9 +744,9 @@ fn show_dialog(ctx: &egui::Context, p: &Palette, s: &mut RegionUi, v: &View, wor
                 ) {
                     answer = Some(false);
                 }
-                let loading = crate::world::env_select::scan_step(&mut world.inventory) > 0;
-                let ranks = crate::ui::environment::list_ranks(ui.ctx(), &world.inventory);
-                let catalog = SettingsCatalog::build(&world.inventory, |id| ranks.rank(id));
+                // Folderstorm: the lists kept (folderstorm/settings_lists.rs)
+                let loading = crate::folderstorm::settings_lists::scan(ui.ctx(), &mut world.inventory) > 0;
+                let lists = crate::folderstorm::settings_lists::settings_lists(ui.ctx(), &world.inventory);
                 ui.horizontal(|ui| {
                     let width = ui.available_width() - 20.0 - ui.spacing().item_spacing.x;
                     widgets::clearable_search_box(ui, p, filter, aurora_i18n::tr!("common-search"), width);
@@ -762,7 +762,7 @@ fn show_dialog(ctx: &egui::Context, p: &Palette, s: &mut RegionUi, v: &View, wor
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         let mut any = false;
-                        for (kind, c) in catalog.choices(settings_kinds(*track), |id| ranks.rank(id)) {
+                        for (kind, c) in lists.catalog.choices(settings_kinds(*track), |id| lists.ranks.rank(id)) {
                             let icon = match kind {
                                 SettingsKind::Day => "sunrise-filled",
                                 SettingsKind::Sky => "sun-filled",
@@ -809,7 +809,7 @@ fn show_dialog(ctx: &egui::Context, p: &Palette, s: &mut RegionUi, v: &View, wor
                 {
                     let name = settings_kinds(*track)
                         .iter()
-                        .find_map(|k| catalog.name_of(*k, asset))
+                        .find_map(|k| lists.catalog.name_of(*k, asset))
                         .unwrap_or_default()
                         .to_owned();
                     apply_settings(world, *track, asset, name);
@@ -954,15 +954,21 @@ fn show_dialog(ctx: &egui::Context, p: &Palette, s: &mut RegionUi, v: &View, wor
                 ui.horizontal(|ui| widgets::clearable_search_box(ui, p, filter, aurora_i18n::tr!("common-search"), ui.available_width()));
                 ui.add_space(4.0);
                 let needle = filter.trim().to_lowercase();
-                let mut cards: Vec<(Uuid, String)> = world
-                    .inventory
-                    .items
-                    .values()
-                    .filter(|i| i.asset_type == 7 && (needle.is_empty() || i.name.to_lowercase().contains(&needle)))
-                    .map(|i| (i.id, i.name.clone()))
-                    .collect();
-                let order = crate::ui::inventory::view::picker_order(ctx, &world.inventory);
-                cards.sort_by_key(|(id, _)| order.rank(*id));
+                // Folderstorm: the list kept (folderstorm/kept.rs)
+                use crate::folderstorm::kept::{AGAIN, kept};
+                let inv = &world.inventory;
+                let key = (needle, inv.root, crate::ui::inventory::view::picker_sort(ctx));
+                let cards = kept(ctx, "covenant_cards", key.clone(), inv.generation, AGAIN, || {
+                    let mut cards: Vec<(Uuid, String)> = inv
+                        .items
+                        .values()
+                        .filter(|i| i.asset_type == 7 && (key.0.is_empty() || i.name.to_lowercase().contains(&key.0)))
+                        .map(|i| (i.id, i.name.clone()))
+                        .collect();
+                    let order = crate::ui::inventory::view::picker_order(ctx, inv);
+                    cards.sort_by_key(|(id, _)| order.rank(*id));
+                    cards
+                });
                 let mut double = false;
                 egui::ScrollArea::vertical()
                     .id_salt("region_cov_picker")
@@ -973,7 +979,7 @@ fn show_dialog(ctx: &egui::Context, p: &Palette, s: &mut RegionUi, v: &View, wor
                         if cards.is_empty() {
                             ui.label(RichText::new(aurora_i18n::tr!("region-cov-no-notecard")).size(12.0).color(p.muted));
                         }
-                        for (id, name) in &cards {
+                        for (id, name) in cards.iter() {
                             let r = crate::ui::land::pick_row(ui, p, "file-text-filled", name, *selected == Some(*id));
                             if r.clicked() {
                                 *selected = Some(*id);

@@ -680,7 +680,8 @@ fn dialogs(ctx: &egui::Context, p: &Palette, inv: &mut Inventory, catalog: &inve
             ui.label(aurora_i18n::tr!("ao-picker-help"));
             crate::ui::widgets::search_text_edit(ui, p, &mut state.filter, |edit| edit);
             let key = (
-                inv.generation,
+                // Folderstorm: now and then while the inventory loads, not at every frame
+                crate::folderstorm::kept::list_generation(ctx, inv.generation),
                 state.filter.clone(),
                 notecard,
                 super::inventory::view::picker_sort(ctx),
@@ -699,13 +700,21 @@ fn dialogs(ctx: &egui::Context, p: &Palette, inv: &mut Inventory, catalog: &inve
                 state.rows.sort_by_key(|row| order.rank(row.0));
                 state.rows_key = Some(key);
             }
-            egui::ScrollArea::vertical().max_height(150.0).show(ui, |ui| {
-                for (id, name) in &state.rows {
-                    if ui.selectable_label(false, name).clicked() {
-                        picked = Some(*id);
+            // Folderstorm: only the rows in sight are laid out
+            let row = ui
+                .spacing()
+                .interact_size
+                .y
+                .max(ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y);
+            egui::ScrollArea::vertical()
+                .max_height(150.0)
+                .show_rows(ui, row, state.rows.len(), |ui, range| {
+                    for (id, name) in &state.rows[range] {
+                        if ui.selectable_label(false, name).clicked() {
+                            picked = Some(*id);
+                        }
                     }
-                }
-            });
+                });
             widgets::divider(ui, p);
             ui.label(aurora_i18n::tr!("ao-browse"));
             if state.folder.is_nil() {

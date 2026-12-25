@@ -142,7 +142,7 @@ impl App {
             }
         }
         if alerts::inventory_wanted(&self.egui_ctx) {
-            let generation = self.world.inventory.generation;
+            let generation = crate::folderstorm::kept::list_generation(&self.egui_ctx, self.world.inventory.generation);
             let known = &mut self.folderstorm_characters.alerts_inventory;
             if *known != Some(generation) {
                 *known = Some(generation);

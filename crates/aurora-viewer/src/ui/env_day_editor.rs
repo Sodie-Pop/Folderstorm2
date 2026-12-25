@@ -28,7 +28,7 @@ use crate::world::World;
 use crate::world::eep::{DayCycle, SkyFrame, WaterFrame};
 use crate::world::env_day_edit::{self as day, DayDoc, TRACK_GROUND, TRACK_WATER, TRACKS, TrackError};
 use crate::world::env_edit::{self, Rights, SettingsDoc};
-use crate::world::env_select::{SettingsCatalog, SettingsKind};
+use crate::world::env_select::SettingsKind;
 use crate::world::inventory::Inventory;
 use egui::{RichText, Sense, Vec2};
 use std::collections::{HashMap, HashSet};
@@ -710,15 +710,16 @@ impl DayEditorUi {
             super::menu::dropdown(&load, p, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
                 // the switch stays open in the menu; a name closes it
                 super::environment::order_menu_row(ui, p);
-                let ranks = super::environment::list_ranks(ui.ctx(), inv);
-                let items = SettingsCatalog::items_of(inv, SettingsKind::Day, |id| ranks.rank(id));
+                // Folderstorm: the list kept (folderstorm/settings_lists.rs)
+                let lists = crate::folderstorm::settings_lists::settings_lists(ui.ctx(), inv);
+                let items = lists.items(inv, SettingsKind::Day);
                 if items.is_empty() {
                     ui.label(RichText::new(aurora_i18n::tr!("ui-day-editor-no-days")).size(12.0).color(p.muted));
                 }
                 egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                     for (id, name) in items {
-                        if super::menu::item(ui, p, "sunset-2-filled", &name) {
-                            out.push(DayAction::LoadTrack(id));
+                        if super::menu::item(ui, p, "sunset-2-filled", name) {
+                            out.push(DayAction::LoadTrack(*id));
                         }
                     }
                 });
@@ -799,16 +800,17 @@ impl DayEditorUi {
                 let kind = if water { SettingsKind::Water } else { SettingsKind::Sky };
                 // the switch stays open in the menu; a name closes it
                 super::environment::order_menu_row(ui, p);
-                let ranks = super::environment::list_ranks(ui.ctx(), inv);
-                let items = SettingsCatalog::items_of(inv, kind, |id| ranks.rank(id));
+                // Folderstorm: the list kept (folderstorm/settings_lists.rs)
+                let lists = crate::folderstorm::settings_lists::settings_lists(ui.ctx(), inv);
+                let items = lists.items(inv, kind);
                 if items.is_empty() {
                     ui.label(RichText::new(aurora_i18n::tr!("ui-env-editor-no-items")).size(12.0).color(p.muted));
                 }
                 egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                     for (id, name) in items {
                         let icon = if water { "droplet-filled" } else { "sun-filled" };
-                        if super::menu::item(ui, p, icon, &name) {
-                            out.push(DayAction::LoadFrame(id));
+                        if super::menu::item(ui, p, icon, name) {
+                            out.push(DayAction::LoadFrame(*id));
                         }
                     }
                 });
