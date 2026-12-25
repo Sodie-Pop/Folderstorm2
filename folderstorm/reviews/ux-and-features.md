@@ -3,7 +3,7 @@
 Improvements and new features for residents and creators who already know Second
 Life, ranked by value for the effort. Brand new residents have their own plan
 (new user mode), so nothing here is about them. This is a report only: no code
-was changed.
+was changed. Updated on 2026-12-25 with the human's first decisions.
 
 - Reviewed: `main` at `dac447af`. Unless a path starts with a top folder
   (`crates/`, `docs/`, `folderstorm/`), it is relative to
@@ -53,7 +53,7 @@ own module plus a few hooks. *Upstream* means the change is best sent to Aurora
 |---|---|---|---|---|---|
 | [1](#1-a-window-that-shows-what-this-viewer-adds) | A window that shows what this viewer adds | Everyone | High | S | Low |
 | [2](#2-a-jump-box-for-everything) | A jump box for everything | Everyone, keyboard users | High | S, then M | Low |
-| [3](#3-gesture-boards-that-do-more-than-gestures) | Gesture boards that do more than gestures | Hosts, DJs, roleplayers, HUD users | High | M | Low |
+| [3](#3-action-board) | Action board: a gesture board that does more than gestures | Hosts, DJs, roleplayers, HUD users | High | M | Low |
 | [4](#4-one-place-to-move-in-from-another-viewer) | One place to move in from another viewer | People who switch | High | S, then M | Low |
 | [5](#5-event-reminders-and-times-you-can-read) | Event reminders and times you can read | Event-goers outside US Pacific time | High | S, then M | Low |
 | [6](#6-a-guard-for-no-copy-items) | A guard for no-copy items | Decorators, shoppers | High | M | Low |
@@ -131,19 +131,82 @@ landmark or a workspace, and press Enter.
   settings directly is harder: that search only runs while the pages are drawn
   (`ui/options/cx.rs:1091`).
 
-**Files:** new `folderstorm/jump/`; one more key in `folderstorm/keys.rs`; one
-hook to draw it in `app.rs`.
+**Files:** new `folderstorm/jump/`; one more key in `folderstorm/keys.rs`; hooks
+in `app.rs` to draw it and to catch the chat commands below.
 
-**Care:** choose the default key with care, because ours have none on purpose. A
-greyed row should say why it is greyed. In the planned Simple view, the box must
-follow the same filter as the menus.
+**Care:** a greyed row should say why it is greyed. In the planned Simple view,
+the box must follow the same filter as the menus.
 
-## 3. Gesture boards that do more than gestures
+### Opening it from chat: `/j` and `/jump`
+
+**It is possible, and it fits.** The viewer already runs commands typed in
+nearby chat, such as `dd 256` or `/standup` (`cmdline/mod.rs`), without sending
+them.
+
+**How it would work**
+
+- `/j` and Enter opens the empty box. `/j bloom` opens it with "bloom" typed.
+- Nothing runs from the chat line itself: you see the results, and Enter picks
+  one.
+- Outside a text field, the `/` key already opens the chat bar with a "/" in it
+  (`ui/chat.rs:530`). So the box is three presses away: `/`, `j`, Enter.
+- Nobody nearby sees you typing: a line that starts with "/" shows no typing
+  (`ui/chat/typing.rs:179`).
+- Capitals do not matter, and only the whole word counts: "/joy" is not `/j`.
+- Both words can be changed or turned off in Preferences, beside the other chat
+  commands.
+
+**Clashes**
+
+| With | Clash? |
+|---|---|
+| The viewer's own commands | None uses `/j` or `/jump`. Those with a slash are `/media`, `/music`, `/touch`, `/siton`, `/standup` and `/zoffset…`; `/me`, `/whisper`, `/shout` and `/5 text` are separate. The pending upstream sync (#146) adds none |
+| **Your active gestures** | **Yes, the one real clash.** Chat completes gesture names as you type: with an active gesture `/joy`, typing `/j` and Enter plays `/joy` (`ui/chat/completion.rs`, held by a test). Fix: never complete the exact words `/j` and `/jump`; `/jo` still completes to `/joy` |
+| A gesture named exactly `/j` or `/jump` | Possible: gestures use names of this kind, and "/jump" is a natural one. The gesture should win, and Preferences should say so |
+| HUDs and objects | Not likely, not excluded. Most listen on a numbered channel (`/1 menu`), which is not touched. One that listens for "/jump" in open chat would no longer hear it from you. A web search found none (**Web**) |
+| Meaning | "/jump" can be read as "make my avatar jump". `/j` has no such problem |
+
+**Two traps to close**
+
+- **Private messages.** Chat commands work in nearby chat only. In an IM or a
+  group, `/j Jane` would be *sent* to that person or group. Catch it there too,
+  as `/sysinfo` is caught today in one-to-one IMs.
+- **Only what you type.** Catch the line where typed lines arrive (`app.rs:18676`
+  for nearby chat, the IM loop just below it), not in `chat_command`. Gestures
+  and the session host also pass through that function, or the one before it, and
+  none of them should open a window. A `/j` typed for a character in the
+  background must be refused, not said aloud.
+
+**Size:** S, on top of step 1.
+
+### A default key
+
+Checked against the viewer's key table (`keybinds.rs`), the build tools, the
+script editor and the wiki's
+[list of shortcuts](https://wiki.secondlife.com/wiki/All_keyboard_shortcut_keys).
+
+| Key | Free? |
+|---|---|
+| **Ctrl+J** (Cmd+J on a Mac) | **Yes, the best one**: J for jump. Only our own *Go to folder…* uses it, while an Inventory window is in front (`ui/inventory/folder_jump.rs:227`). Keep that: in Inventory it jumps to a folder, elsewhere it opens the box (the Inventory window must then keep the key from the viewer's own shortcuts) |
+| Ctrl+Shift+P | Free on Windows and Linux. On a Mac, Inventory's preview uses it |
+| Ctrl+Alt+J | Free, but three keys |
+| Ctrl+K, Ctrl+Space, Ctrl+E | Not free: IK Edit and script comments; Texture library; *Deselect* in the Second Life viewer |
+
+A gesture or a shortcut the user has put on Ctrl+J would lose it. The box should
+take the key only when it is unused in that user's own settings.
+
+**Recommendation:** both. `/j` and `/jump` need no key and are easy to remember;
+Ctrl+J is faster and works while you type. If only one, start with the chat
+commands: they keep the rule that our features take no key.
+
+## 3. Action board
+
+*First called "Gesture boards that do more than gestures"; renamed by the human.*
 
 **Helps:** club hosts and DJs, shop staff, roleplayers, and anyone who types
 commands such as `/1 menu` to HUDs and furniture.
 
-**Why it matters.** The board is one of our best features, but a tile plays only
+**Why it matters.** The gesture board is one of our best features, but a tile plays only
 a gesture or a sound (`folderstorm/gesture_boards/mod.rs:97`). For one line of
 text, people must first create a gesture in Inventory, which is slow and hard to
 edit.
@@ -159,6 +222,11 @@ edit.
 **Size:** M; text tiles alone are S. **Files:**
 `folderstorm/gesture_boards/{mod,store,window,dialogs}.rs` and
 `app/folderstorm_gesture_boards.rs`. Almost nothing in upstream files.
+
+**The name.** The menu entry, window, button and Help text say *Action board*
+(English, French and Japanese). The button's id `gesture_board`
+(`folderstorm/gesture_boards/mod.rs:36`) and the saved file stay as they are, so
+that toolbars and boards already set up keep working.
 
 **Care:** one click sends one thing; no loops or timers. Text goes through the
 normal sending path, so RLVa chat rules apply. Old boards must still load, and
@@ -530,15 +598,21 @@ Checked while looking for ideas:
   here.
 - **Other reviews of today** (network, rendering, memory): no overlap.
 
-## Decisions for you
+## Decisions
 
-1. Which ideas become rows in `FEATURES.md`? None was added. I suggest 1, 2, 3, 5
-   and 6 as P1 or P2.
-2. May our jump box (2) have a default key, against today's rule that our keys
-   have none?
-3. For the greyed controls (7): pull requests to Aurora, or a hook of ours that
+**Taken by the human (2026-12-25)**
+
+- Ideas 1, 2, 3, 5 and 6 are in `FEATURES.md`, as rows 6.5, 6.6, 3.6, 6.7 and
+  2.15. Priority P2 is a first guess.
+- Idea 3 is called *Action board*.
+
+**Still open**
+
+1. How the jump box (2) opens: `/j` and `/jump`, Ctrl+J, or both? I recommend
+   both (see [idea 2](#2-a-jump-box-for-everything)).
+2. For the greyed controls (7): pull requests to Aurora, or a hook of ours that
    hides them until they work?
-4. Which data may stay on the PC by default: rezzed items (6), script versions
+3. Which data may stay on the PC by default: rezzed items (6), script versions
    (8), payments (13), granted permissions (15)? I suggest on for 6, 8 and 15,
    and off for 13 and for the search over all characters (12).
 
