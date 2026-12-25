@@ -65,6 +65,15 @@ struct MenuEdit {
     remove: bool,
 }
 
+// Folderstorm: adds a command as its menu row's Add does (folderstorm/tour).
+// One a frame: `commit_with_menus` keeps the last change of a frame.
+pub(crate) fn add_from_menu(ctx: &egui::Context, command: &'static str) {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<MenuEdit>>(egui::Id::unique("menu_toolbar_edits"))
+            .push(MenuEdit { command, remove: false });
+    });
+}
+
 /// A menu row's Add / Remove (LLToolBarView::hasCommand): a row that stands
 /// for a toolbar command, directly or through its editor alias, adds that
 /// command at the end of the bottom bar, never its menu path. Returns whether
@@ -1134,6 +1143,10 @@ impl ToolbarUi {
     /// maintainers, 2026-12-02).
     pub(crate) fn interface_edit_menu(&mut self, ui: &mut egui::Ui, p: &Palette, command: Option<&str>) {
         native_context::mark_footer(ui);
+        // Folderstorm: Simple view offers the full viewer in their place
+        if crate::folderstorm::simple_view::menu::bar_menu_item(ui, p) {
+            return;
+        }
         // the lock as saved: the frame's is set aside while customizing
         let locked = Self::lock_shown(ui.ctx(), appearance::settings(ui.ctx()).locked);
         // no filled open lock among the Tabler icons: the outline one
@@ -1161,6 +1174,7 @@ impl ToolbarUi {
     pub fn needs_commands(&self, ctx: &egui::Context, settings: Option<&ToolbarSettings>) -> bool {
         self.open
             || egui::Popup::is_any_open(ctx)
+            || crate::folderstorm::jump_box::is_open(ctx) // Folderstorm: it lists the menus
             || commands::catalogue(ctx).entries.is_empty()
             || settings.is_some_and(|settings| {
                 settings

@@ -44,6 +44,7 @@ impl ViewCache {
         if self.folder_scope != scope {
             self.folder_scope = scope;
             self.query = None;
+            self.search_now();
         }
     }
 

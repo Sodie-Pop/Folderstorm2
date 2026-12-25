@@ -90,7 +90,9 @@ pub(super) fn save(name: String, source: String, lua: bool) -> Job {
             .save_file()
         {
             None => Done::Cancelled,
-            Some(path) => match fs::write(path, source) {
+            // Folderstorm: replaced at once, a failure leaves the previous file whole
+            // (a link is followed, not replaced)
+            Some(path) => match crate::atomic_file::write(&path.canonicalize().unwrap_or(path), source.as_bytes()) {
                 Ok(()) => Done::Saved,
                 Err(e) => failure(e),
             },

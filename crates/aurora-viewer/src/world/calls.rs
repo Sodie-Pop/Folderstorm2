@@ -15,6 +15,9 @@
 //   newview/llvoicewebrtc.cpp
 //     Copyright (C) 2010-2023, Linden Research, Inc.
 //     originally LGPL 2.1 only
+//     with changes by Ansariel Hiller (FS:Ansariel, complete invitee names),
+//     PanteraPolnocy (FS:PP, voice calls declined) and Kitty Barnett
+//     (RLVa:KB, @startim checks)
 //   [Second Life viewer] newview/llfloaterimsession.cpp
 //     Copyright (C) 2010, Linden Research, Inc.
 //     originally LGPL 2.1 only
@@ -259,7 +262,8 @@ pub const VOLUMES_FILE: &str = "voice_volumes.xml";
 impl Calls {
     /// The account's voice volumes (LLSD map: resident → volume).
     pub fn load_volumes(&mut self, path: std::path::PathBuf) {
-        let saved = std::fs::read(&path).ok().and_then(|b| aurora_llsd::from_xml(&b).ok());
+        // Folderstorm: an unreadable file is kept, not replaced (folderstorm/small_files.rs)
+        let saved = crate::folderstorm::small_files::llsd(&path, "voice volumes");
         self.volumes = saved
             .as_ref()
             .and_then(|v| v.as_map())
@@ -307,12 +311,8 @@ impl Calls {
         for (id, v) in &self.volumes {
             map.insert(id.to_string(), Llsd::from(*v as f64));
         }
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Err(e) = std::fs::write(path, aurora_llsd::to_xml(&Llsd::Map(map))) {
-            log::warn!("voice volumes not saved: {e}");
-        }
+        // Folderstorm: replaced at once, a refused write tried again (folderstorm/small_files.rs)
+        crate::folderstorm::small_files::save(path, "voice volumes", aurora_llsd::to_xml(&Llsd::Map(map)));
     }
 
     /// The invitation waiting in a conversation.
@@ -572,7 +572,7 @@ impl World {
                 log::warn!("conference: start failed ({status})");
                 self.calls.conferences.remove(&session);
                 if let Some(info) = self.groups.sessions.get_mut(&session) {
-                    info.closed = true;
+                    info.end();
                     info.failed_conference_start = true;
                     if !info.pending_messages.is_empty() {
                         info.pending_messages.clear();

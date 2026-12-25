@@ -23,7 +23,7 @@
 use super::{Dialog, LandUi, PickFor, View, dim};
 use crate::theme::Palette;
 use crate::world::World;
-use crate::world::env_select::{self, SettingsCatalog, SettingsKind};
+use crate::world::env_select::SettingsKind;
 use crate::world::notifications::{Data, Kind};
 use aurora_net::land::{
     AL_BLOCK_EXPERIENCE, FoundExperience, LandCommand, ObjectOwner, RT_GROUP, RT_LIST, RT_OTHER, RT_OWNER, XP_PROPERTY_GRID,
@@ -410,7 +410,7 @@ pub(super) fn show(ctx: &egui::Context, p: &Palette, s: &mut LandUi, v: &View, w
             };
             let mut done = false;
             let open = window(ctx, p, title, 560.0, |ui| {
-                egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| {
+                crate::ui::scroll_area::ScrollArea::vertical().max_height(460.0).show(ui, |ui| {
                     // selectable, as Firestorm's read-only text editors are (#5416)
                     ui.add(
                         egui::Label::new(RichText::new(&text).size(13.0).color(p.ink))
@@ -423,6 +423,9 @@ pub(super) fn show(ctx: &egui::Context, p: &Palette, s: &mut LandUi, v: &View, w
                     done = super::super::widgets::flat_button(ui, p, aurora_i18n::tr!("common-close")).clicked();
                 });
             });
+            if done {
+                super::super::widgets::closed_by_user(ctx, "land_dialog");
+            }
             (open && !done).then_some(Dialog::Read(what))
         }
         Dialog::Confirm(c) => {
@@ -495,7 +498,7 @@ pub(super) fn show(ctx: &egui::Context, p: &Palette, s: &mut LandUi, v: &View, w
                         .color(p.muted),
                 );
                 let groups = world.groups.sorted();
-                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                crate::ui::scroll_area::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                     if groups.is_empty() {
                         ui.label(
                             RichText::new(aurora_i18n::tr!("ui-land-dialogs-you-do-not-belong-to-any-groups"))
@@ -857,7 +860,7 @@ fn experience_picker(ui: &mut egui::Ui, p: &Palette, world: &mut World, f: &mut 
     });
     ui.add_space(4.0);
     let results = world.land.experience_search.clone();
-    egui::ScrollArea::vertical()
+    crate::ui::scroll_area::ScrollArea::vertical()
         .id_salt("land_xp_picker")
         .max_height(220.0)
         .min_scrolled_height(220.0)
@@ -912,9 +915,9 @@ fn experience_picker(ui: &mut egui::Ui, p: &Palette, world: &mut World, f: &mut 
 /// the target takes; OK applies it (onPickerCommitted).
 fn environment_picker(ui: &mut egui::Ui, p: &Palette, world: &mut World, f: &mut EnvironmentPicker, close: &mut bool) {
     // the settings folders load as the environment selector's do
-    let loading = env_select::scan_step(&mut world.inventory) > 0;
-    let ranks = crate::ui::environment::list_ranks(ui.ctx(), &world.inventory);
-    let catalog = SettingsCatalog::build(&world.inventory, |id| ranks.rank(id));
+    // Folderstorm: the lists kept (folderstorm/settings_lists.rs)
+    let loading = crate::folderstorm::settings_lists::scan(ui.ctx(), &mut world.inventory) > 0;
+    let lists = crate::folderstorm::settings_lists::settings_lists(ui.ctx(), &world.inventory);
     ui.horizontal(|ui| {
         let width = ui.available_width() - 20.0 - ui.spacing().item_spacing.x;
         crate::ui::widgets::search_text_edit(ui, p, &mut f.filter, |edit| {
@@ -925,14 +928,14 @@ fn environment_picker(ui: &mut egui::Ui, p: &Palette, world: &mut World, f: &mut
     ui.add_space(4.0);
     let needle = f.filter.trim().to_lowercase();
     let mut chosen = None;
-    egui::ScrollArea::vertical()
+    crate::ui::scroll_area::ScrollArea::vertical()
         .id_salt("land_env_picker")
         .max_height(240.0)
         .min_scrolled_height(240.0)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let mut any = false;
-            for (kind, c) in catalog.choices(settings_kinds(f.track), |id| ranks.rank(id)) {
+            for (kind, c) in lists.catalog.choices(settings_kinds(f.track), |id| lists.ranks.rank(id)) {
                 let icon = match kind {
                     SettingsKind::Day => "sunrise-filled",
                     SettingsKind::Sky => "sun-filled",
@@ -972,7 +975,7 @@ fn environment_picker(ui: &mut egui::Ui, p: &Palette, world: &mut World, f: &mut
         if answer && let Some(asset) = f.selected {
             let name = settings_kinds(f.track)
                 .iter()
-                .find_map(|k| catalog.name_of(*k, asset))
+                .find_map(|k| lists.catalog.name_of(*k, asset))
                 .unwrap_or_default()
                 .to_owned();
             chosen = Some((asset, name));

@@ -11,6 +11,7 @@
 //! `folderstorm_characters/sleep.rs`.
 
 mod alerts;
+mod asleep_news;
 mod bar;
 mod chat;
 mod gpu_diag;
@@ -58,7 +59,7 @@ impl App {
     /// The window: the renderer's, or the one kept without a renderer while
     /// hibernating (`folderstorm_characters/sleep.rs`). Every window access
     /// of the session's glue goes through it.
-    fn folderstorm_window(&self) -> Option<&Arc<Window>> {
+    pub(super) fn folderstorm_window(&self) -> Option<&Arc<Window>> {
         self.gfx
             .as_ref()
             .map(|g| &g.window)

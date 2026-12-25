@@ -145,8 +145,10 @@ impl InventoryUi {
     /// menu, asked by the main Inventory window (which draws it whether
     /// it is open or not). The caller has checked what greys that entry;
     /// accepting checks the folder again ([`still_allowed`]).
-    pub fn folderstorm_ask_outfit(&mut self, folder: Uuid) {
-        self.outfit_ask = Some(Ask::new(folder, WearMode::ReplaceOutfit));
+    /// `add`: the question of *Add to Current Outfit* instead.
+    pub fn folderstorm_ask_outfit(&mut self, folder: Uuid, add: bool) {
+        let mode = if add { WearMode::Append } else { WearMode::ReplaceOutfit };
+        self.outfit_ask = Some(Ask::new(folder, mode));
     }
 }
 
@@ -192,7 +194,7 @@ mod tests {
         let outfit = Uuid::from_u128(703);
         let mut st = InventoryUi::default();
         assert!(st.outfit_ask.is_none());
-        st.folderstorm_ask_outfit(outfit);
+        st.folderstorm_ask_outfit(outfit, false);
         // nothing is worn yet: the question waits for its answer
         assert!(matches!(
             st.outfit_ask.map(|ask| ask.target()),

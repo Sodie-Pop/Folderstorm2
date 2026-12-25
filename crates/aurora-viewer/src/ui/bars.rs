@@ -19,9 +19,16 @@
 //   llui/llurlregistry.h, newview/llviewermenu.cpp
 //     Copyright (C) 2010-2017, Linden Research, Inc.
 //     originally LGPL 2.1 only
+//     with changes by Liny Odell (Phoenix, quickjump) and Arrehn Oberlander
+//     (fly override)
 //   newview/rlvactions.cpp, newview/rlvactions.h
 //     Copyright (c) 2009-2020, Kitty Barnett
 //     originally LGPL 2.1
+//   newview/skins/default/xui/en/menu_viewer.xml
+//     Copyright (C) Linden Research, Inc. and The Phoenix Firestorm Project, Inc.
+//     originally the sources' LICENSE (LGPL 2.1)
+//     with changes by Tonya Souther (auto reply modes) and PanteraPolnocy
+//     (refusal modes, ad-hoc conference options)
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
 // Project, Inc. Translated to Rust and modified by the Aurora Viewer
 // contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
@@ -1526,6 +1533,8 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             *action = BarAction::OwnedLand;
         }
         crate::folderstorm::gesture_boards::menu_item(ui, p); // Folderstorm: World › Gesture board…
+        crate::folderstorm::reminders::menu_item(ui, p); // Folderstorm: World › Event reminders…
+        crate::folderstorm::left_in_world::menu_item(ui, p); // Folderstorm: World › Left in-world…
         crate::folderstorm::workspaces::menu::show(ui, p); // Folderstorm: the Layouts submenu
         // menu_viewer.xml: My Linden Home after Show Owned Land, Second
         // Life grids only
@@ -2007,6 +2016,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         ) {
             request(ui.ctx(), CtxAction::OpenUrl(crate::links::WIKI.into()));
         }
+        crate::folderstorm::tour::menu_item(ui, p); // Folderstorm: Help › what the fork adds
         if let Some(help) = &st.grid_help
             && menu::command(ui, p, "ui-bars-knowledge-base").item_detail(
                 "article-filled",
@@ -2031,6 +2041,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             *action = BarAction::ReportBug;
         }
         crate::folderstorm::gpu_diag::help_menu_item(ui, p); // Folderstorm: Help › Show the log folder
+        crate::folderstorm::simple_view::menu::help_menu_item(ui, p); // Folderstorm: Help › Simple view
         if menu::command(ui, p, "report-abuse-title").item("flag-filled", aurora_i18n::tr!("report-abuse-title")) {
             *action = BarAction::ReportAbuse;
         }
@@ -2068,6 +2079,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             aurora_i18n::tr!("ui-bars-editable-shortcuts-preferences-shortcuts"),
         );
     });
+    crate::folderstorm::simple_view::menu::main_menu_item(ui, p); // Folderstorm: Full viewer, in Simple view
 }
 
 /// Me › Avatar health (menu_viewer.xml "avhealth"): the usual fixes of a
@@ -4177,6 +4189,24 @@ pub(crate) fn toolbar_row(
     row: &Row,
     action: &mut BarAction,
 ) -> Vec<egui::Rect> {
+    toolbar_row_dyn(ui, p, icons, buttons, &look, toolbar, panels, mic, row, action)
+}
+
+/// `toolbar_row` for every bar: one copy, not one per `look`
+/// (`widgets::dyn_body`).
+#[allow(clippy::too_many_arguments)]
+fn toolbar_row_dyn(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    icons: &Icons,
+    buttons: &[crate::ui::skin::ToolButton],
+    look: &dyn Fn(&crate::ui::skin::ToolButton) -> ButtonLook,
+    toolbar: &mut super::toolbar::ToolbarUi,
+    panels: &mut Panels,
+    mic: &mut MicButton,
+    row: &Row,
+    action: &mut BarAction,
+) -> Vec<egui::Rect> {
     let ctx = ui.ctx().clone();
     let look = |button: &super::skin::ToolButton| {
         let mut resolved = look(button);
@@ -4827,7 +4857,7 @@ pub fn bottom_bar(
                 let target = ui.interact(zone, egui::Id::unique("toolbar_background"), egui::Sense::click());
                 toolbar.context(&target, p, bar, style, None, toolbar_settings.locked);
                 let mut rects = Vec::new();
-                egui::ScrollArea::horizontal()
+                crate::ui::scroll_area::ScrollArea::horizontal()
                     .id_salt("toolbar_scroll")
                     .auto_shrink([false, false])
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)

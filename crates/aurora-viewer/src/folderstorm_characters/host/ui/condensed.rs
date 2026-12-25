@@ -106,7 +106,7 @@ impl Window_ {
         } else {
             34.0
         } + if update { 20.0 } else { 0.0 };
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt("folderstorm-host-condensed")
             .auto_shrink([false, true])
             .max_height((ui.available_height() - under).max(30.0))

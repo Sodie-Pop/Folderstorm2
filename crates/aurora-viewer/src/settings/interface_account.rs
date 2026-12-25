@@ -44,7 +44,8 @@ pub(crate) struct Account {
 
 impl Account {
     /// Nothing while the bars are not resolved yet (`Settings::migrate_toolbar`).
-    fn current(s: &Settings) -> Option<Self> {
+    // Folderstorm: pub(crate), with `apply`, for Simple view
+    pub(crate) fn current(s: &Settings) -> Option<Self> {
         Some(Account {
             classic_bars: s.classic_bars,
             show_bug_report: s.show_bug_report,
@@ -63,7 +64,7 @@ impl Account {
             && self.previous == s.toolbar_previous
     }
 
-    fn apply(self, s: &mut Settings) {
+    pub(crate) fn apply(self, s: &mut Settings) {
         s.classic_bars = self.classic_bars;
         s.show_bug_report = self.show_bug_report;
         s.toolbar = Some(self.toolbar);
@@ -120,8 +121,8 @@ impl Binding {
             }
             let Some(account) = Account::current(s) else { return };
             *written = Some(account.clone());
-            // (released before the save is queued: with no thread to give
-            // it to, the queue writes it here, and a refusal takes the lock)
+            // (released before the save is queued: the save takes the lock
+            // on a refusal, wherever it runs, saves.rs)
             account
         };
         let (path, written) = (self.path.clone(), Arc::clone(&self.written));

@@ -201,7 +201,7 @@ impl OmnifilterUi {
                     self.rules_column(ui, p, engine, settings, height);
                 });
                 ui.vertical(|ui| {
-                    egui::ScrollArea::vertical()
+                    crate::ui::scroll_area::ScrollArea::vertical()
                         .id_salt("omnifilter_details")
                         .max_height(height)
                         .auto_shrink([false, false])
@@ -377,7 +377,7 @@ impl OmnifilterUi {
         let list_height = lists * 0.5;
         let mut toggled = None;
         let mut picked = None;
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt("omnifilter_rules")
             .max_height(list_height)
             .min_scrolled_height(list_height)
@@ -449,14 +449,15 @@ impl OmnifilterUi {
             ],
         );
         let log_height = (lists * 0.5).min(ui.available_height()).max(0.0);
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt("omnifilter_log")
             .max_height(log_height)
             .min_scrolled_height(log_height)
             .auto_shrink([false, false])
             .stick_to_bottom(true)
-            .show(ui, |ui| {
-                for (t, name) in &engine.log {
+            // Folderstorm: only the rows in sight are laid out
+            .show_rows(ui, ui.spacing().interact_size.y.max(18.0), engine.log.len(), |ui, rows| {
+                for (t, name) in engine.log.range(rows) {
                     let (short, full) = log_times(*t);
                     ui.horizontal(|ui| {
                         ui.add_sized(Vec2::new(80.0, 18.0), egui::Label::new(short)).on_hover_text(full);

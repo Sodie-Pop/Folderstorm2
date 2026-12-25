@@ -95,7 +95,7 @@ pub(super) struct View {
     pub context: egui::Context,
     /// (keeps the icons' textures alive)
     _icons: Icons,
-    pub painter: crate::crash::software::Painter,
+    pub painter: super::canvas::Canvas,
     pub surface: Option<softbuffer::Surface<OwnedDisplayHandle, Arc<Window>>>,
     pub window: Option<Arc<Window>>,
     pub input: Option<egui_winit::State>,

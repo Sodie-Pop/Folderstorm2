@@ -46,6 +46,8 @@ pub(super) fn item(record: &Llsd, owner: Uuid) -> Result<InvItem, &'static str> 
     // LLInventoryItem::fromLLSD resets missing favorites on complete records.
     item.favorite_known = true;
     item.favorite = favorite(record)?;
+    // and a complete record without a thumbnail has none
+    item.thumbnail_known = true;
     if matches!(item.asset_type, 24 | 25) && !record.has("permissions") {
         // AISUpdate::parseLink initializes link permissions from the agent.
         item.owner = owner;
@@ -518,7 +520,10 @@ async fn get_with(
         if body.is_empty() {
             return Ok(Llsd::Undef);
         }
-        return aurora_llsd::from_xml(&body).map_err(|_| FetchError::new(FetchFailure::Fatal, Some(status)));
+        // Folderstorm: a large reply is read away from the network's threads
+        return crate::folderstorm::big_reply::read(body, |body| aurora_llsd::from_xml(&body))
+            .await
+            .map_err(|_| FetchError::new(FetchFailure::Fatal, Some(status)));
     }
 }
 

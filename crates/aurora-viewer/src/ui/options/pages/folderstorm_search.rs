@@ -54,6 +54,9 @@ pub(super) fn shortcut_link<'c, 'a>(cx: &'c mut Cx<'a>, action: Action) -> &'c m
 pub(super) fn shortcut(cx: &mut Cx, action: Action) {
     use crate::folderstorm::keys::Key;
     match action {
+        Action::Folderstorm(Key::JumpBox) => {
+            words(cx, &["fs-search-jump"]);
+        }
         Action::Folderstorm(Key::DesktopShortcuts | Key::DesktopFocus) => {
             words(cx, &["fs-search-desktop"]);
         }
@@ -81,6 +84,7 @@ mod tests {
         "fs-search-viewport",
         "fs-search-desktop",
         "fs-search-taskbar",
+        "fs-search-jump",
         "fs-search-photo",
         "fs-search-layouts",
         "fs-search-layouts-list",
@@ -229,6 +233,28 @@ mod tests {
             assert_eq!(st.go_to.map(|(found, _, _)| found), Some(page), "{path}");
             assert_eq!(st.link_row.as_deref(), Some(aurora_i18n::text(label)), "{path}");
             assert!(!result.changed);
+        }
+    }
+
+    /// *Show the setting* and *Set a key* of Help › what the fork adds.
+    #[test]
+    fn every_card_of_the_tour_leads_to_its_row() {
+        use crate::folderstorm::tour::{cards::CARDS, key_link};
+        let ctx = egui::Context::default();
+        let p = crate::theme::Theme::default().palette();
+        let defaults = Settings::default();
+        let mut settings = Settings::default();
+        let links = CARDS
+            .iter()
+            .flat_map(|card| card.setting.map(str::to_owned).into_iter().chain(card.key.map(key_link)));
+        for link in links {
+            let mut st = OptionsUi::default();
+            let mut result = OptionsResult::default();
+            st.open_setting(link.clone());
+            run_ui(&ctx, egui::RawInput::default(), |ui| {
+                count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
+            });
+            assert!(st.go_to.is_some() && st.link_row.is_some(), "{link} opens no row");
         }
     }
 

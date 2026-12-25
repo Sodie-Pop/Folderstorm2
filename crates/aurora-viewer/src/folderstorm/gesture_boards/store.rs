@@ -6,7 +6,9 @@
 //!
 //! A tile keeps an inventory item id, never an asset id nor anything read
 //! from the asset: what it is (a gesture, a sound) and its name are read
-//! from the inventory when it is drawn and when it is played.
+//! from the inventory when it is drawn and when it is played. A tile that
+//! does something else ([`Act`]: a line of chat, an outfit, a workspace, a
+//! viewer command) has no item.
 //!
 //! Reading never fails and never loses what it cannot use: a board, or a
 //! tile, that cannot be read (a newer version's, a damaged file) is kept as
@@ -23,6 +25,9 @@ pub const MAX_BOARDS: usize = 32;
 pub const MAX_TILES: usize = 1024;
 /// A board's name and a tile's label have at most this many characters.
 pub const MAX_NAME: usize = 64;
+/// A text tile's line has at most this many bytes (a chat line holds 1023;
+/// the rest is room for a name).
+pub const MAX_TEXT: usize = 900;
 /// A tile's width, in points.
 pub const WIDTHS: std::ops::RangeInclusive<f32> = 48.0..=480.0;
 /// A tile's height, in points.
@@ -82,8 +87,13 @@ pub struct Board {
 pub struct Tile {
     /// Made by the account, unique among all its boards' tiles.
     pub id: u32,
-    /// The inventory item (a gesture, a sound, or a link to one).
+    /// The inventory item (a gesture, a sound, a landmark, or a link to
+    /// one); nil for a tile with an [`Act`].
+    #[serde(default, skip_serializing_if = "Uuid::is_nil")]
     pub item: Uuid,
+    /// What it does when that is not playing an item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act: Option<Act>,
     /// Shown instead of the item's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
@@ -93,6 +103,85 @@ pub struct Tile {
     /// Its own size, instead of the board's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<[f32; 2]>,
+}
+
+/// What a tile without an item does. A version that does not know one keeps
+/// its tile as it was read ([`Board::kept`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum Act {
+    /// Sends one line of chat. `{name}` in it is the person selected in the
+    /// People window.
+    Text {
+        text: String,
+        #[serde(default)]
+        to: To,
+    },
+    /// Wears an outfit folder, or adds it to what is worn.
+    Outfit {
+        folder: Uuid,
+        #[serde(default)]
+        add: bool,
+    },
+    /// Applies the workspace of this name.
+    Workspace { name: String },
+    /// Runs a toolbar command.
+    Command { id: String },
+}
+
+/// Where a line goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum To {
+    #[default]
+    Say,
+    Whisper,
+    Shout,
+    /// A chat channel, 1 or above: HUDs and furniture listen there.
+    Channel(i32),
+}
+
+/// The part of a line that becomes the name of the person selected.
+pub const NAME_MARK: &str = "{name}";
+
+/// A line as kept: on one line, trimmed, cut at [`MAX_TEXT`].
+pub fn clean_text(text: &str) -> String {
+    let line: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let line = line.trim();
+    line[..line.floor_char_boundary(MAX_TEXT)].trim_end().to_owned()
+}
+
+impl Act {
+    /// Whether it can be a tile: a line that says something, on a channel
+    /// that exists, an outfit, a name.
+    pub fn valid(&self) -> bool {
+        match self {
+            Act::Text { text, to } => !clean_text(text).is_empty() && !matches!(to, To::Channel(n) if *n < 1),
+            Act::Outfit { folder, .. } => !folder.is_nil(),
+            Act::Workspace { name } | Act::Command { id: name } => !name.is_empty(),
+        }
+    }
+
+    /// With its line as it is kept.
+    pub fn normalized(self) -> Self {
+        match self {
+            Act::Text { text, to } => Act::Text {
+                text: clean_text(&text),
+                to,
+            },
+            other => other,
+        }
+    }
+
+    /// Two tiles of a board do the same: another one is not added. A line
+    /// may be there twice.
+    fn same(&self, other: &Act) -> bool {
+        match (self, other) {
+            (Act::Text { .. }, _) => false,
+            (Act::Outfit { folder: a, .. }, Act::Outfit { folder: b, .. }) => a == b,
+            (a, b) => a == b,
+        }
+    }
 }
 
 fn is_zero(n: &u16) -> bool {
@@ -157,6 +246,7 @@ pub fn clamp_per_page(n: u16) -> u16 {
 
 impl Tile {
     fn normalized(mut self) -> Self {
+        self.act = self.act.map(Act::normalized);
         self.label = self.label.map(|l| clean_name(&l)).filter(|l| !l.is_empty());
         self.size = self.size.map(clamp_size);
         self
@@ -367,6 +457,7 @@ impl Account {
                 Tile {
                     id: next,
                     item: *item,
+                    act: None,
                     label: None,
                     color: None,
                     size: None,
@@ -379,6 +470,37 @@ impl Account {
         if out.added.is_empty() && out.existing.is_empty() && out.refused > 0 {
             return Err(Error::TooManyTiles);
         }
+        Ok(out)
+    }
+
+    /// Adds a tile that does `act` at the end of the board `board` (or
+    /// before the tile at `at`); the tile that does the same already is
+    /// shown instead.
+    pub fn add_act(&mut self, board: u32, act: Act, at: Option<usize>) -> Result<Added, Error> {
+        let id = self.next_tile_id();
+        let board = self.board_mut(board).ok_or(Error::Missing)?;
+        if !act.valid() {
+            return Err(Error::Missing);
+        }
+        let mut out = Added::default();
+        if let Some(tile) = board.tiles.iter().find(|t| t.act.as_ref().is_some_and(|a| a.same(&act))) {
+            out.existing.push(tile.id);
+            return Ok(out);
+        }
+        if board.tiles.len() >= MAX_TILES {
+            return Err(Error::TooManyTiles);
+        }
+        let at = at.unwrap_or(board.tiles.len()).min(board.tiles.len());
+        let tile = Tile {
+            id,
+            item: Uuid::nil(),
+            act: Some(act),
+            label: None,
+            color: None,
+            size: None,
+        };
+        board.tiles.insert(at, tile.normalized());
+        out.added.push(id);
         Ok(out)
     }
 
@@ -462,12 +584,20 @@ impl Board {
             tile: clamp_size(raw.tile),
             full_names: raw.full_names,
             per_page: clamp_per_page(raw.per_page),
-            kept: raw.kept,
+            kept: Vec::new(),
         };
-        for value in raw.tiles {
-            let usable = board.tiles.len() < MAX_TILES;
+        // (those kept too: an older version may have put aside tiles that
+        // this one knows)
+        for value in raw.tiles.into_iter().chain(raw.kept) {
+            let usable = |tile: &Tile| {
+                board.tiles.len() < MAX_TILES
+                    && match &tile.act {
+                        Some(act) => tile.item.is_nil() && act.valid(),
+                        None => !tile.item.is_nil() && board.tile_of(tile.item).is_none(),
+                    }
+            };
             match serde_json::from_value::<Tile>(value.clone()) {
-                Ok(tile) if usable && !tile.item.is_nil() && board.tile_of(tile.item).is_none() && tile_ids.insert(tile.id) => {
+                Ok(tile) if usable(&tile) && tile_ids.insert(tile.id) => {
                     board.tiles.push(tile.normalized());
                 }
                 _ => board.kept.push(value),

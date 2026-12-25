@@ -11,6 +11,7 @@
 //! of what a window shows is read.
 
 use super::{InventoryUi, floater_id};
+use crate::world::inventory::Inventory;
 use uuid::Uuid;
 
 impl InventoryUi {
@@ -21,6 +22,16 @@ impl InventoryUi {
             .iter()
             .filter(|w| w.open && !w.additional && !w.root.is_nil())
             .map(|w| (floater_id(w.id), w.root))
+            .collect()
+    }
+
+    /// Every folder of My Inventory out of the Trash, for the jump box: its
+    /// id, its name and the path of its parents (the index of "Go to
+    /// folder…", `folder_jump.rs`).
+    pub(crate) fn folderstorm_folder_paths(inv: &Inventory) -> Vec<(Uuid, String, String)> {
+        super::folder_jump::index(inv)
+            .into_iter()
+            .map(|entry| (entry.id, entry.name, entry.parent_path))
             .collect()
     }
 

@@ -16,6 +16,7 @@
 //! its own, the cycling monitor, and the monitors' page).
 
 mod bar;
+mod canvas;
 mod comfort;
 mod condensed;
 mod controller; // (session routing: the MCP controller)
@@ -94,6 +95,8 @@ pub fn run(mut host: Host) -> anyhow::Result<()> {
     if app.host.unsaved.is_some() {
         app.host.save();
     }
+    crate::folderstorm::small_files::save_before_exit();
+    crate::tolerant::save_before_exit();
     if let Some(error) = app.error {
         anyhow::bail!(error);
     }
@@ -454,7 +457,7 @@ impl Window_ {
         // (checkpoint 10: the stage's and the alert's boxes are in the
         // settings' window)
         self.quick_strip(ui, &p, acts);
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt("folderstorm-host-characters")
             .auto_shrink([false, true])
             .max_height((ui.available_height() - 150.0).max(120.0))
@@ -830,7 +833,7 @@ impl Window_ {
         &mut self,
         which: Which,
         surface: &mut softbuffer::Surface<winit::event_loop::OwnedDisplayHandle, std::sync::Arc<Window>>,
-        painter: &mut crate::crash::software::Painter,
+        painter: &mut canvas::Canvas,
         event_loop: &ActiveEventLoop,
     ) -> anyhow::Result<()> {
         let Some(view) = self.view_mut(which) else {
@@ -853,13 +856,16 @@ impl Window_ {
         let mut acts = Vec::new();
         let mut output = context.run_ui(raw, |ui| acts = self.content(ui));
         let primitives = context.tessellate(std::mem::take(&mut output.shapes), output.pixels_per_point);
-        painter.paint(
+        // (`age` 1: the pixels are those of the last frame shown)
+        let kept = buffer.age() == 1;
+        painter.repaint(
             &mut buffer,
             [size.width as usize, size.height as usize],
-            &primitives,
+            primitives,
             &output.textures_delta,
             output.pixels_per_point,
             self.palette.panel,
+            kept,
         );
         // painted: egui checks, in builds with assertions, that the
         // changes were not dropped unapplied

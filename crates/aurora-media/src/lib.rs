@@ -44,10 +44,11 @@ mod shm;
 #[cfg(target_os = "linux")]
 mod stream_volume;
 
-pub use cef_profile::sweep as sweep_browser_profiles;
+pub use cef_profile::{Locked, in_use as browser_profile_in_use, sweep as sweep_browser_profiles};
 pub use media::{
     BrowserSettings, Cookie, EditCommand, Frame, KeyEvent, MediaEvent, MediaPlugin, MediaStatus, Modifiers, MouseEvent, Priority, Rect,
     TIME_MEDIA_PLUGIN, mime_from_scheme, next_power_of_2, plugin_for_mime,
 };
 pub use message::PluginMessage;
 pub use process::{PluginPaths, PluginProcess, ProcState, WebPages};
+pub use shm::SharedBytes;

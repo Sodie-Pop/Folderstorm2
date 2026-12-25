@@ -15,7 +15,9 @@ pub mod folderstorm_alerts; // Folderstorm: background characters' alert sounds
 pub mod folderstorm_backup; // Folderstorm: the account's setup backup
 pub mod folderstorm_characters; // Folderstorm: other Folderstorm2 windows
 pub mod folderstorm_chat_upload; // Folderstorm: chat image upload
+pub mod folderstorm_jump_box; // Folderstorm: the jump box's chat words
 pub mod folderstorm_search; // Folderstorm: settings search keywords
+pub mod folderstorm_simple_view; // Folderstorm: Simple view
 pub mod folderstorm_viewport; // Folderstorm: world viewport
 pub mod folderstorm_workspaces; // Folderstorm: layouts and workspaces
 pub mod fun;
@@ -68,6 +70,11 @@ pub fn tabs(page: Page) -> Vec<&'static str> {
             aurora_i18n::tr!("joystick-gamepad-settings"),
             aurora_i18n::tr!("joystick-map-controls"),
         ],
+        Page::Build => vec![
+            aurora_i18n::tr!("ui-options-build-new-objects"),
+            aurora_i18n::tr!("ui-options-build-tab-editing"),
+            aurora_i18n::tr!("common-scripts"),
+        ],
         Page::Avatars => vec![
             aurora_i18n::tr!("ui-options-tab-name-tags"),
             aurora_i18n::tr!("ui-options-names"),
@@ -113,7 +120,7 @@ pub fn draw(cx: &mut Cx, page: Page, tab: usize) {
         Page::Camera => camera::page(cx, tab),
         Page::Vr => vr::page(cx),
         Page::Avatars => avatars::page(cx, tab),
-        Page::Build => build::page(cx),
+        Page::Build => build::page(cx, tab),
         Page::Chat => chat::page(cx, tab),
         Page::Sound => sound::page(cx, tab),
         Page::Media => media::page(cx),

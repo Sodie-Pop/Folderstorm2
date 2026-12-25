@@ -10,6 +10,7 @@
 //   newview/llselectmgr.h
 //     Copyright (C) 2010-2024, Linden Research, Inc.
 //     originally LGPL 2.1 only
+//     with changes by Cinder Roxley (FS:CR, Aurora-Sim region settings)
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
 // Project, Inc. Translated to Rust and modified by the Aurora Viewer
 // contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
@@ -26,6 +27,7 @@
 
 use super::{Session, emit};
 use crate::estate::{self, EstateCommand, EstateEvent};
+use crate::folderstorm::limits; // Folderstorm: the longest wait of a request without its own limit
 use crate::types::{NetEvent, RegionHandle};
 use aurora_llsd::Llsd;
 use aurora_msg::msgs::*;
@@ -550,7 +552,7 @@ impl Session<'_> {
 
 /// GET of a capability of the window: its LLSD, None on a failure.
 async fn fetch_llsd(http: &reqwest::Client, url: &str, what: Get) -> Option<Llsd> {
-    match http.get(url).header("Accept", "application/llsd+xml").send().await {
+    match limits::get(http, url).send().await {
         Ok(r) if r.status().is_success() => crate::http_body::read(r, crate::http_body::CAPABILITY_REPLY)
             .await
             .ok()

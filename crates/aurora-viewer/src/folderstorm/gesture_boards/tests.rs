@@ -306,7 +306,7 @@ fn the_search_looks_at_labels_and_names_on_all_boards_or_one() {
     account.board_mut(greetings).expect("board").tiles[2].label = Some("Big WAVE".into());
     let party = account.new_board("Party").expect("made");
     account.add_items(party, &[id(4), id(1)], None).expect("added");
-    let names = |item: Uuid| match item.as_u128() {
+    let names = |tile: &store::Tile| match tile.item.as_u128() {
         1 => Some("Wave hello".to_owned()),
         2 => Some("Bow".to_owned()),
         3 => Some("Clap".to_owned()),
@@ -338,6 +338,66 @@ fn the_search_looks_at_labels_and_names_on_all_boards_or_one() {
     assert_eq!(found("big", greetings, false), [(greetings, 3)]);
     // nothing typed finds nothing
     assert!(found("  ", greetings, false).is_empty());
+}
+
+#[test]
+fn a_tile_without_an_item_is_kept_as_it_is_and_an_older_versions_file_is_read() {
+    use store::{Act, To};
+    let (mut account, board) = account_with(&[1]);
+    let acts = [
+        Act::Text {
+            text: "/1 menu".into(),
+            to: To::Say,
+        },
+        Act::Text {
+            text: "hello".into(),
+            to: To::Channel(77),
+        },
+        Act::Outfit { folder: id(9), add: true },
+        Act::Workspace { name: "Party".into() },
+        Act::Command { id: "inventory".into() },
+    ];
+    for act in &acts {
+        assert_eq!(account.add_act(board, act.clone(), None).expect("added").added.len(), 1);
+    }
+    // the same outfit again is shown, not added; a line may be there twice
+    let again = Act::Outfit { folder: id(9), add: false };
+    assert_eq!(account.add_act(board, again, None).expect("shown").existing.len(), 1);
+    assert_eq!(account.add_act(board, acts[0].clone(), Some(0)).expect("added").added.len(), 1);
+    let value = serde_json::to_value(&account).expect("written");
+    let read: Account = serde_json::from_value(value.clone()).expect("read");
+    assert_eq!(read, account);
+    // a tile of an item is written as it always was
+    assert_eq!(value["boards"][0]["tiles"][1], serde_json::json!({"id": 1, "item": id(1)}));
+    // an older version puts the tiles it does not know aside: they come back
+    let mut older = value;
+    let tiles = older["boards"][0]["tiles"].as_array().expect("tiles").clone();
+    let (known, unknown): (Vec<_>, Vec<_>) = tiles.into_iter().partition(|tile| tile.get("act").is_none());
+    older["boards"][0]["tiles"] = known.into();
+    older["boards"][0]["kept"] = unknown.into();
+    let read: Account = serde_json::from_value(older).expect("read");
+    let shown = read.board(board).expect("board");
+    assert_eq!((shown.tiles.len(), shown.kept.len()), (7, 0));
+}
+
+#[test]
+fn a_tile_that_cannot_work_is_put_aside_and_a_line_is_cleaned() {
+    let tile = |act: serde_json::Value| serde_json::json!({"id": 5, "act": act});
+    for act in [
+        serde_json::json!({"do": "text", "text": "  "}),
+        serde_json::json!({"do": "text", "text": "hi", "to": {"channel": 0}}),
+        serde_json::json!({"do": "text", "text": "hi", "to": {"channel": -3}}),
+        serde_json::json!({"do": "outfit", "folder": Uuid::nil()}),
+        serde_json::json!({"do": "of a later version"}),
+    ] {
+        let file = serde_json::json!({"boards": [{"id": 1, "name": "A", "tiles": [tile(act.clone())]}]});
+        let read: Account = serde_json::from_value(file).expect("read");
+        let board = read.board(1).expect("board");
+        assert_eq!((board.tiles.len(), &board.kept), (0, &vec![tile(act)]));
+    }
+    assert_eq!(store::clean_text(" a\nb\t "), "a b");
+    let long = store::clean_text(&"é".repeat(2000));
+    assert!(long.len() <= store::MAX_TEXT && long.chars().all(|c| c == 'é'));
 }
 
 // ---- what a tile plays -------------------------------------------------
@@ -396,7 +456,8 @@ fn a_tile_plays_a_gesture_or_a_sound_of_the_users_own_inventory() {
     assert_eq!(resolve(&inv, id(104)), Item::Trash);
     assert_eq!(resolve(&inv, id(105)), Item::Library);
     assert_eq!(resolve(&inv, id(999)), Item::Missing);
-    for missing in [Item::Missing, Item::Trash, Item::Library, Item::Other] {
+    let gone = [Kind::Outfit, Kind::Workspace, Kind::Command].map(Item::Gone);
+    for missing in [Item::Missing, Item::Trash, Item::Library, Item::Other].into_iter().chain(gone) {
         assert!(missing.why().is_some());
     }
 }

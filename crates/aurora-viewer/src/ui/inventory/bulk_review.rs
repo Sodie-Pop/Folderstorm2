@@ -157,7 +157,7 @@ pub(super) fn show(
                 skipped = rows.len() - eligible
             ));
             egui::Frame::new().fill(p.field).show(ui, |ui| {
-                egui::ScrollArea::vertical()
+                crate::ui::scroll_area::ScrollArea::vertical()
                     .id_salt(("inventory_bulk_review_rows", st.ui_id))
                     .max_height((ui.available_height() - 60.0).max(80.0))
                     .auto_shrink([false, true])
@@ -252,7 +252,7 @@ fn destination(ui: &mut egui::Ui, p: &Palette, inv: &Inventory, review: &mut Bul
     let Some((_, folders)) = &review.folders else { return };
     let (results, _) = super::folder_jump::search(folders, &review.query.trim().to_lowercase());
     egui::Frame::new().fill(p.field).show(ui, |ui| {
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt("inventory_bulk_review_folders")
             .max_height(120.0)
             .auto_shrink([false, true])

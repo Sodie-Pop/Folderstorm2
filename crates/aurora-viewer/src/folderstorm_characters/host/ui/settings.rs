@@ -412,7 +412,7 @@ impl Window_ {
                 ui.add_space(2.0);
                 note(ui, &p, section_intro(section));
                 ui.add_space(8.0);
-                egui::ScrollArea::vertical()
+                crate::ui::scroll_area::ScrollArea::vertical()
                     .id_salt(("folderstorm-settings-page", section.key()))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {

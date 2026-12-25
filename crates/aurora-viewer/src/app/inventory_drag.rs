@@ -7,6 +7,7 @@
 //   newview/llvoavatar.cpp, newview/llvoavatar.h
 //     Copyright (C) 2010, Linden Research, Inc.
 //     originally LGPL 2.1 only
+//     with changes by Kitty Barnett (RLVa:KB, @rez and @interact on drops)
 //   newview/fscommon.cpp, newview/fscommon.h
 //     Copyright (c) 2012 Ansariel Hiller @ Second Life
 //     originally LGPL 2.1 only
@@ -48,6 +49,8 @@ pub(super) struct InventoryDrag {
     pub cursor: Option<egui::CursorIcon>,
     /// another resident is this pass's target (`avatar_give_input`)
     pub giving: bool,
+    /// Folderstorm: the guard for no-copy items (folderstorm/left_in_world)
+    pub guard: super::folderstorm_left_in_world::Guard,
 }
 
 impl InventoryDrag {
@@ -924,12 +927,22 @@ impl App {
         if matches!(drop.command, BuildCmd::RezInventory(_)) && !self.world.rlva_can_rez(None) {
             return;
         }
+        // Folderstorm: the only copy of an item (folderstorm/left_in_world)
+        if let Some(rez) = self.folderstorm_holds_rez(&drop.command, drop.consume) {
+            self.inventory_drag.guard.hold(drop, rez);
+            return;
+        }
         if drop.selected {
             self.build.edit_inventory_rez(&self.world);
         }
         let rez = matches!(drop.command, BuildCmd::RezInventory(_));
         if rez {
             self.build.forget_new_defaults();
+            // a rez dropped selected comes created-selected: the import
+            // window's anchor waits for it
+            if drop.selected {
+                self.build.expect_copies(&self.world, 1);
+            }
         }
         if let BuildCmd::RezInventory(item) = &drop.command {
             self.record_library_use(item.item.id);
