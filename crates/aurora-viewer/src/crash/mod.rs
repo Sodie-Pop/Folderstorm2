@@ -310,11 +310,17 @@ pub fn update(theme: &crate::theme::Theme, settings: &crate::settings::Settings)
     if let Some(session) = SESSION.get()
         && let Ok(mut record) = load(&session.dir)
     {
+        // Folderstorm: most settings are not in the record: the file is
+        // only written, and flushed to the disk, when one that is changed
+        let before = serde_json::to_value(&record).ok();
         record.theme = theme.clone();
         record.language = aurora_i18n::language().into();
         record.font.clone_from(&settings.font);
         record.font_scale = settings.font_scale;
         record.crash_reports = settings.crash_reports;
+        if before.is_some() && serde_json::to_value(&record).ok() == before {
+            return;
+        }
         if let Err(error) = save(&session.dir, &record) {
             log::warn!("cannot update crash session: {error}");
         }

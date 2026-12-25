@@ -213,7 +213,8 @@ impl GroupChats {
 
     /// FSFavoriteGroups::loadFavorites (an LLSD array of group ids).
     pub fn load_favorites(&mut self, path: PathBuf) {
-        self.favorites = std::fs::read(&path)
+        // Folderstorm: `small_files`, off the frame thread
+        self.favorites = crate::folderstorm::small_files::read(&path)
             .ok()
             .and_then(|b| aurora_llsd::from_xml(&b).ok())
             .map(|v| v.as_array().iter().map(|g| g.as_uuid()).filter(|g| !g.is_nil()).collect())
@@ -232,12 +233,7 @@ impl GroupChats {
         let mut ids: Vec<Uuid> = self.favorites.iter().copied().collect();
         ids.sort();
         let list = aurora_llsd::Llsd::from(ids.into_iter().map(aurora_llsd::Llsd::from).collect::<Vec<_>>());
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Err(e) = std::fs::write(path, aurora_llsd::to_xml(&list)) {
-            log::warn!("pinned groups not saved ({e}): {}", path.display());
-        }
+        crate::folderstorm::small_files::save(path, aurora_llsd::to_xml(&list), "pinned groups"); // Folderstorm
     }
 
     pub fn take_commands(&mut self) -> Vec<NetCommand> {

@@ -260,6 +260,7 @@ mod derender;
 mod describe;
 mod dev_toolbox;
 mod folders;
+mod folderstorm_autosave; // Folderstorm: the settings saved once changed
 mod folderstorm_desktop; // Folderstorm: the margins' desktop (folderstorm/desktop)
 mod folderstorm_folder_upload; // Folderstorm: folder upload (folderstorm/folder_upload)
 mod folderstorm_gesture_boards; // Folderstorm: gesture boards (folderstorm/gesture_boards)
@@ -1009,6 +1010,7 @@ pub struct App {
     oiia: crate::oiia::Oiia,
     /// saves the window layout shortly after it changes (ui/layout.rs)
     layout_autosave: ui::layout::Autosave,
+    settings_autosave: folderstorm_autosave::SettingsAutosave, // Folderstorm
     loading_stage: String,
     move_complete_at: Option<Instant>,
     /// Where a teleport that keeps the camera's direction goes (the RLVa
@@ -2621,6 +2623,7 @@ impl App {
             exit_prompt: Default::default(),
             oiia: Default::default(),
             layout_autosave: Default::default(),
+            settings_autosave: Default::default(), // Folderstorm
             loading_stage: String::new(),
             move_complete_at: None,
             tp_keeps_look_at: None,
@@ -15489,6 +15492,7 @@ impl App {
         // a capture leaves the user's layout as it is (as at exit)
         if self.capture.is_none() {
             self.layout_autosave.after_pass(&ctx, Instant::now());
+            self.folderstorm_autosave(&ctx, Instant::now()); // Folderstorm
         }
         // what the windows outside copy or open leaves with the viewer's
         // own output: the same rules, and one clipboard

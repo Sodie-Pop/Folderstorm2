@@ -182,7 +182,10 @@ impl Invisible {
     /// dropped as soon as one of them saw us online, which left all the
     /// others hidden under "Available".)
     pub fn load(path: PathBuf) -> Invisible {
-        let saved = std::fs::read(&path).ok().and_then(|b| aurora_llsd::from_xml(&b).ok());
+        // Folderstorm: `small_files`, off the frame thread
+        let saved = crate::folderstorm::small_files::read(&path)
+            .ok()
+            .and_then(|b| aurora_llsd::from_xml(&b).ok());
         let ids = |key: &str| -> Vec<Uuid> {
             saved
                 .as_ref()
@@ -212,12 +215,7 @@ impl Invisible {
             "restore" => list(&self.restore),
             "give_back" => list(&self.give_back),
         };
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Err(e) = std::fs::write(path, aurora_llsd::to_xml(&state)) {
-            log::warn!("invisible status not saved ({e}): {}", path.display());
-        }
+        crate::folderstorm::small_files::save(path, aurora_llsd::to_xml(&state), "invisible status"); // Folderstorm
     }
 }
 
