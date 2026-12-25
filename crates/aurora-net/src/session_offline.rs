@@ -19,6 +19,7 @@
 //! response_group_invitation_coro in llviewermessage.cpp).
 
 use super::Session;
+use crate::folderstorm::limits; // Folderstorm: the longest wait of a request without its own limit
 use crate::offline_im;
 use crate::types::{NetCommand, NetEvent};
 use aurora_llsd::llsd_map;
@@ -57,7 +58,7 @@ impl Session<'_> {
         let http = self.sh.caps_http.clone();
         let events = self.sh.events.clone();
         tokio::spawn(async move {
-            let contents = match http.get(&url).header("Accept", "application/llsd+xml").send().await {
+            let contents = match limits::get(&http, &url).send().await {
                 Ok(resp) if resp.status().is_success() => match crate::http_body::read(resp, crate::http_body::CAPABILITY_REPLY).await {
                     Ok(bytes) if bytes.is_empty() => Ok(aurora_llsd::Llsd::Undef),
                     Ok(bytes) => aurora_llsd::from_xml(&bytes).map_err(|e| e.to_string()),
@@ -137,7 +138,7 @@ impl Session<'_> {
                 http.delete(&url)
             };
             let what = if accept { "accept" } else { "decline" };
-            match request.header("Accept", "application/llsd+xml").send().await {
+            match request.header("Accept", "application/llsd+xml").timeout(limits::REPLY).send().await {
                 Ok(resp) if resp.status().is_success() => {
                     let ok = crate::http_body::read(resp, crate::http_body::SMALL_REPLY)
                         .await

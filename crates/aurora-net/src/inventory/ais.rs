@@ -520,7 +520,10 @@ async fn get_with(
         if body.is_empty() {
             return Ok(Llsd::Undef);
         }
-        return aurora_llsd::from_xml(&body).map_err(|_| FetchError::new(FetchFailure::Fatal, Some(status)));
+        // Folderstorm: a large reply is read away from the network's threads
+        return crate::folderstorm::big_reply::read(body, |body| aurora_llsd::from_xml(&body))
+            .await
+            .map_err(|_| FetchError::new(FetchFailure::Fatal, Some(status)));
     }
 }
 

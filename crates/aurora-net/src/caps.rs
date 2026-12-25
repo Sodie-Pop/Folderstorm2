@@ -47,6 +47,7 @@
 
 //! Capabilities: seed resolution and the `EventQueueGet` long-poll.
 
+use crate::folderstorm::{big_reply, limits}; // Folderstorm: large replies and time limits
 use crate::http_body;
 use crate::probe::{self, HttpKind};
 use aurora_llsd::detect::Format;
@@ -604,23 +605,32 @@ pub async fn post_llsd(http: &reqwest::Client, url: &str, body: &Llsd) -> Result
 /// [`post_llsd`] counted under another kind than `cap` by the HTTP probe
 /// (AURORA_PROFILE: inventory fetches).
 pub async fn post_llsd_as(http: &reqwest::Client, url: &str, body: &Llsd, kind: HttpKind) -> Result<Llsd, CapsError> {
-    let req = http.post(url).header("Content-Type", "application/llsd+xml").body(to_xml(body));
+    let req = http
+        .post(url)
+        .timeout(limits::reply(kind))
+        .header("Content-Type", "application/llsd+xml")
+        .body(to_xml(body));
     send_llsd(req, kind).await
+}
+
+/// Folderstorm: [`post_llsd`] for an inventory read, given longer.
+pub(crate) async fn post_inventory(http: &reqwest::Client, url: &str, body: &Llsd) -> Result<Llsd, CapsError> {
+    post_llsd_as(http, url, body, HttpKind::Inventory).await
 }
 
 /// GET of an LLSD document (getAndSuspend).
 pub async fn get_llsd(http: &reqwest::Client, url: &str) -> Result<Llsd, CapsError> {
-    send_llsd(http.get(url), HttpKind::Cap).await
+    get_llsd_as(http, url, HttpKind::Cap).await
 }
 
 pub async fn get_llsd_as(http: &reqwest::Client, url: &str, kind: HttpKind) -> Result<Llsd, CapsError> {
-    send_llsd(http.get(url), kind).await
+    send_llsd(http.get(url).timeout(limits::reply(kind)), kind).await
 }
 
 /// POST, or PUT (RenderMaterials writes, LLMaterialMgr::processPutQueue), of LLSD XML.
 pub async fn request_llsd(http: &reqwest::Client, url: &str, body: &Llsd, put: bool) -> Result<Llsd, CapsError> {
     let req = if put { http.put(url) } else { http.post(url) };
-    send_cap_body(req, body).await
+    send_cap_body(req.timeout(limits::REPLY), body).await
 }
 
 /// Keep request-specific deadlines inside the HTTP probe, including
@@ -670,6 +680,18 @@ async fn send_llsd(req: reqwest::RequestBuilder, kind: HttpKind) -> Result<Llsd,
         }
     };
     finish(timed, status.as_u16(), bytes.len(), true);
+    // Folderstorm: a large reply is read away from the network's threads
+    big_reply::read(bytes, move |bytes| read_llsd(bytes, limit, content_type, encoding)).await
+}
+
+/// The document of a capability's reply (`send_llsd`), whose headers are
+/// only told in the log.
+fn read_llsd(
+    bytes: Vec<u8>,
+    limit: usize,
+    content_type: Option<reqwest::header::HeaderValue>,
+    encoding: Option<reqwest::header::HeaderValue>,
+) -> Result<Llsd, CapsError> {
     let received = bytes.len();
     let bytes = http_body::gunzip(bytes, limit).map_err(|e| CapsError::Http(e.to_string()))?;
     if bytes.is_empty() {

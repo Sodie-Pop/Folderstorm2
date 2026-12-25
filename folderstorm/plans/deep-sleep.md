@@ -163,6 +163,12 @@ sleep's return proves too slow.
   typing or teleport UI until wake; network and keep-alive continue. A
   teleport (local assistant, RLV, lure) completes its circuit and finishes
   loading on wake; the host shows "Loading". Say so in the help text.
+- **What must not wait for the wake** goes on at every tick asleep
+  (`app/folderstorm_characters/asleep_news.rs`): the alert sounds, the
+  system's notifications and the taskbar flash (a click on a notification
+  wakes the character), and giving up a teleport or crossing the region never
+  confirmed. An alert sound chosen while the character sleeps, never loaded
+  before, plays its default instead.
 - **Avatars and attachments** come back from the world's data (hidden until
   loaded); animesh, skin bindings and bakes are rebuilt. Verify no appearance
   message is sent on wake (recovery has the same property).
