@@ -1732,7 +1732,8 @@ thread_local! {
 
 /// A [`searchable`] menu is being filtered: its rows not matching, its
 /// separators and its titles are not drawn.
-fn filtering() -> bool {
+// Folderstorm: pub(crate) for Simple view
+pub(crate) fn filtering() -> bool {
     FILTER.with_borrow(Option::is_some)
 }
 

@@ -33,6 +33,7 @@ impl App {
         }
         let classic = self.settings.classic_pay_window || self.pay_ui.demo_classic;
         let (confirm, threshold) = (self.settings.confirm_payments, self.settings.payment_confirm_threshold);
+        let (confirm, threshold) = crate::folderstorm::simple_view::pay::rules(ctx, (confirm, threshold)); // Folderstorm: Simple view
         let rules = ui::pay::Rules {
             classic,
             contactless: (self.settings.pay_contactless || self.pay_ui.demo_terminal) && !self.pay_ui.demo_button,
@@ -72,10 +73,17 @@ impl App {
                 a.object_confirm = Some(Some(amount));
             }
         }
+        // Folderstorm: Simple view, "Don't ask again" of a payment made
+        if a.object_confirm.flatten().is_some() {
+            crate::folderstorm::simple_view::pay::sent(ctx);
+        }
         let pics = (&self.avatar_pics, &self.ui_images);
         for action in self.pay_ui.show(ctx, p, &self.world, pics, rules) {
             match action {
-                PayAction::Send(cmd) => self.send(*cmd),
+                PayAction::Send(cmd) => {
+                    crate::folderstorm::simple_view::pay::sent(ctx); // Folderstorm: Simple view
+                    self.send(*cmd);
+                }
                 PayAction::BuyCurrency(missing) => {
                     self.open_buy_currency();
                     self.buy_currency_ui.set_amount(missing);

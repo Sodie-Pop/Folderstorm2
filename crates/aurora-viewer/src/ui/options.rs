@@ -2455,8 +2455,13 @@ fn sidebar(
                 st.modified_view = true;
                 st.cancel_capture();
             }
+            // Folderstorm: Simple view's short list, without the sections' titles
+            let short = crate::folderstorm::simple_view::prefs::short(ui.ctx(), searching);
             for page in Page::ALL.into_iter().skip(1) {
-                if let Some(title) = page.section() {
+                if !crate::folderstorm::simple_view::prefs::listed(short, page, st.page) {
+                    continue;
+                }
+                if let Some(title) = page.section().filter(|_| !short) {
                     ui.add_space(10.0);
                     let font = egui::FontId::new(11.0, super::fonts::semibold(ui.ctx()));
                     let galley = ui.painter().layout_no_wrap(title.ui_upper(), font, p.violet_light);
@@ -2485,6 +2490,7 @@ fn sidebar(
                     st.open(page, 0);
                 }
             }
+            crate::folderstorm::simple_view::prefs::all_row(ui, p, short); // Folderstorm: Simple view
             ui.add_space(8.0);
         });
 }
