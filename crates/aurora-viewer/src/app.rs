@@ -272,6 +272,7 @@ mod derender;
 mod describe;
 mod dev_toolbox;
 mod folders;
+mod folderstorm_autosave; // Folderstorm: the settings saved once changed
 mod folderstorm_desktop; // Folderstorm: the margins' desktop (folderstorm/desktop)
 mod folderstorm_folder_upload; // Folderstorm: folder upload (folderstorm/folder_upload)
 mod folderstorm_gesture_boards; // Folderstorm: gesture boards (folderstorm/gesture_boards)
@@ -1025,6 +1026,7 @@ pub struct App {
     oiia: crate::oiia::Oiia,
     /// saves the window layout shortly after it changes (ui/layout.rs)
     layout_autosave: ui::layout::Autosave,
+    settings_autosave: folderstorm_autosave::SettingsAutosave, // Folderstorm
     loading_stage: String,
     move_complete_at: Option<Instant>,
     /// Where a teleport that keeps the camera's direction goes (the RLVa
@@ -2680,6 +2682,7 @@ impl App {
             exit_prompt: Default::default(),
             oiia: Default::default(),
             layout_autosave: Default::default(),
+            settings_autosave: Default::default(), // Folderstorm
             loading_stage: String::new(),
             move_complete_at: None,
             tp_keeps_look_at: None,
@@ -13175,7 +13178,8 @@ impl App {
             // the environment selector's lists: library Environments, then the
             // inventory, once the selector has been opened
             if self.env_scan && self.env_ui.scan_left != 0 {
-                self.env_ui.scan_left = crate::world::env_select::scan_step(&mut self.world.inventory);
+                // Folderstorm: at each change (folderstorm/settings_lists.rs)
+                self.env_ui.scan_left = crate::folderstorm::settings_lists::scan(&self.egui_ctx, &mut self.world.inventory);
             }
             self.parcel_environment_frame();
             self.save_local_environment();
@@ -15961,6 +15965,7 @@ impl App {
         // a capture leaves the user's layout as it is (as at exit)
         if self.capture.is_none() {
             self.layout_autosave.after_pass(&ctx, Instant::now());
+            self.folderstorm_autosave(&ctx, Instant::now()); // Folderstorm
         }
         // what the windows outside copy or open leaves with the viewer's
         // own output: the same rules, and one clipboard
@@ -21064,7 +21069,10 @@ impl App {
         self.options_ui.friends_only = (!self.world.agent_id.is_nil()).then_some(self.world.friends_only());
         self.options_ui.friends_only_keep = (!self.world.agent_id.is_nil()).then_some(self.world.friends_only.keep_after_teleport);
         let time_of_day = self.settings.time_of_day;
-        self.options_ui.parcel_environments = self.world.parcel_env.saves.rows();
+        // Folderstorm: lists the window alone reads, not built while it is closed
+        if open {
+            self.options_ui.parcel_environments = self.world.parcel_env.saves.rows();
+        }
         if self.options_ui.anti_spam_version != self.world.anti_spam.version {
             self.options_ui.anti_spam_version = self.world.anti_spam.version;
             self.options_ui.anti_spam_blocks = self
@@ -21087,11 +21095,14 @@ impl App {
                 })
                 .collect();
         }
-        self.options_ui.rlva_restrictions = self.world.rlva.restrictions();
         self.options_ui.rlva_waits = self.rlva_switch.waiting(self.settings.rlva_enabled, self.rlva_can_enable());
-        crate::world::rlva::modifiers::hide_texture_ids(&mut self.options_ui.rlva_restrictions, || {
-            crate::world::inventory::asset_ids::AssetIds::per_frame(&self.world)
-        });
+        // Folderstorm: as the parcels' environments above
+        if open {
+            self.options_ui.rlva_restrictions = self.world.rlva.restrictions();
+            crate::world::rlva::modifiers::hide_texture_ids(&mut self.options_ui.rlva_restrictions, || {
+                crate::world::inventory::asset_ids::AssetIds::per_frame(&self.world)
+            });
+        }
         self.options_ui.current_parcel = self.world.current_parcel_entry();
         self.options_ui.selected_parcel = self.world.selected_parcel_entry();
         self.options_ui.rlva_camera_preset_locked = self.world.rlva.camera_preset_locked(uuid::Uuid::nil());
