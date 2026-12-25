@@ -2722,11 +2722,11 @@ fs-keys-desktop-shortcuts = Show or hide the desktop shortcuts
 fs-keys-desktop-focus = Focus the desktop
 fs-keys-desktop-taskbar = Focus the taskbar
 
-# Folderstorm: gesture boards (folderstorm/gesture_boards, World › Gesture board…)
-fs-gesture-board-title = Gesture board
-fs-gesture-board-menu = Gesture board…
-fs-gesture-board-command = Gesture board
-fs-gesture-board-help = Click a button to play its gesture or sound. A sound's button has a speaker: everyone nearby hears it, as when a sound is played from the Inventory. A gesture that is not active is activated when it is played; a click on a gesture that is playing stops it. Drag gestures, sounds or whole folders (with their sub-folders) from the Inventory onto the board, or choose Add. Right-click a button to rename it, color it, resize it, move it or remove it (the inventory item stays as it is). Drag a button onto another to move it before it. Ctrl+F finds buttons on all the boards, or on this board only. Options holds the boards (new, rename, duplicate, delete) and the size of all the buttons.
+# Folderstorm: the action board, first called gesture board (folderstorm/gesture_boards, World › Action board…)
+fs-gesture-board-title = Action board
+fs-gesture-board-menu = Action board…
+fs-gesture-board-command = Action board
+fs-gesture-board-help = Click a button to do what it holds, once: play a gesture or a sound, teleport to a landmark, send a line of chat, wear an outfit, apply a workspace or run a viewer command. Teleports and outfits ask first. A sound's button has a speaker: everyone nearby hears it, as when a sound is played from the Inventory. A gesture that is not active is activated when it is played; a click on a gesture that is playing stops it. Drag gestures, sounds, landmarks, outfits or whole folders (with the gestures and sounds of their sub-folders) from the Inventory onto the board, or click the plus. To send a command to a HUD, add a line of chat such as /1 menu. Right-click a button to change its text, rename it, color it, resize it, move it or remove it (the inventory item stays as it is). Drag a button onto another to move it before it. Ctrl+F finds buttons on all the boards, or on this board only. Options holds the boards (new, rename, duplicate, delete) and the size of all the buttons.
 fs-gesture-board-none = No board
 fs-gesture-board-options = Options
 fs-gesture-board-new = New board…
@@ -2742,14 +2742,14 @@ fs-gesture-board-delete-question = { $count ->
    *[other] Delete the board “{ $name }” and its { $count } buttons? The gestures and sounds stay in your inventory.
     }
 fs-gesture-board-name-hint = Board name
-fs-gesture-board-add = Add gestures and sounds…
-fs-gesture-board-add-tip = Add gestures and sounds
+fs-gesture-board-add = Add gestures, sounds and landmarks…
+fs-gesture-board-add-tip = Add buttons
 fs-gesture-board-add-count = { $count ->
     [0] Add
     [one] Add { $count }
    *[other] Add { $count }
     }
-fs-gesture-board-add-none = No gesture or sound of your inventory matches.
+fs-gesture-board-add-none = No gesture, sound or landmark of your inventory matches.
 fs-gesture-board-gestures = Gestures
 fs-gesture-board-filter = Filter by name
 fs-gesture-board-on-this-board = Already on this board
@@ -2790,19 +2790,19 @@ fs-gesture-board-move-earlier = Move earlier
 fs-gesture-board-move-later = Move later
 fs-gesture-board-show-inventory = Show in Inventory
 fs-gesture-board-remove = Remove from the board
-fs-gesture-board-empty-boards = No board yet. Click here, or choose Options › New board…, then drag gestures and sounds from the Inventory onto it.
-fs-gesture-board-empty-tiles = Drag gestures, sounds or whole folders from the Inventory here, or click the plus.
+fs-gesture-board-empty-boards = No board yet. Click here, or choose Options › New board…, then drag gestures, sounds, landmarks and outfits from the Inventory onto it.
+fs-gesture-board-empty-tiles = Drag gestures, sounds, landmarks, outfits or whole folders from the Inventory here, or click the plus for text, workspaces and commands.
 fs-gesture-board-unavailable = Unavailable
 fs-gesture-board-missing = Not in your inventory (deleted, or not loaded yet).
 fs-gesture-board-trash = In the Trash.
 fs-gesture-board-library = In the Library: copy it to your inventory first.
-fs-gesture-board-other = Neither a gesture nor a sound.
+fs-gesture-board-other = Neither a gesture, a sound nor a landmark.
 fs-gesture-board-kind-gesture = Gesture
 fs-gesture-board-kind-sound = Sound: everyone nearby hears it.
 fs-gesture-board-blocked-rlva = Gestures are blocked by RLVa.
 fs-gesture-board-blocked-off = Gestures are turned off (Gestures window).
 fs-gesture-board-already = Already on this board.
-fs-gesture-board-drop-refused = Only gestures and sounds of your inventory can go on a board.
+fs-gesture-board-drop-refused = Only gestures, sounds, landmarks and outfits of your inventory can go on a board.
 fs-gesture-board-folder-added = { $count ->
     [0] No button added
     [one] Added { $count } button
@@ -2826,6 +2826,37 @@ fs-gesture-board-error-name = Give the board a name.
 fs-gesture-board-error-boards = At most { $count } boards.
 fs-gesture-board-error-tiles = At most { $count } buttons on a board.
 fs-gesture-board-error-missing = That board or button no longer exists.
+fs-gesture-board-landmarks = Landmarks
+fs-gesture-board-add-text = Add a line of chat…
+fs-gesture-board-add-outfit = Add an outfit…
+fs-gesture-board-add-workspace = Add a workspace…
+fs-gesture-board-add-command = Add a viewer command…
+fs-gesture-board-no-outfit = No outfit of your inventory matches.
+fs-gesture-board-no-workspace = No workspace matches. Workspaces are saved in World › Layouts › Layouts & workspaces…
+fs-gesture-board-no-command = No command matches.
+fs-gesture-board-text = Text
+fs-gesture-board-text-hint = What to say, or a command for a HUD
+fs-gesture-board-text-help = { $mark } becomes the name of the person selected in People › Near you.
+fs-gesture-board-say = Say
+fs-gesture-board-whisper = Whisper
+fs-gesture-board-shout = Shout
+fs-gesture-board-channel = Channel
+fs-gesture-board-wear-replace = Replace what I wear
+fs-gesture-board-wear-add = Add to what I wear
+fs-gesture-board-run = Run
+fs-gesture-board-no-person = Select one person in People › Near you first: this button writes their name.
+fs-gesture-board-kind-landmark = Landmark: asks before the teleport.
+fs-gesture-board-kind-say = Said in nearby chat.
+fs-gesture-board-kind-whisper = Whispered in nearby chat.
+fs-gesture-board-kind-shout = Shouted in nearby chat.
+fs-gesture-board-kind-channel = Sent on channel { $channel }.
+fs-gesture-board-kind-wear = Outfit: asks, then replaces what you wear.
+fs-gesture-board-kind-add = Outfit: asks, then adds it to what you wear.
+fs-gesture-board-kind-workspace = Workspace
+fs-gesture-board-kind-command = Viewer command
+fs-gesture-board-outfit-gone = This outfit is no longer in your inventory.
+fs-gesture-board-workspace-gone = This workspace was renamed or deleted.
+fs-gesture-board-command-gone = This version has no such command.
 
 # Folderstorm: workspaces (folderstorm/workspaces/workspace.rs, checkpoint 6)
 fs-switcher-workspaces = Workspaces
@@ -3119,7 +3150,7 @@ fs-taskbar-spoken-front = { $title }, in front
 
 # Folderstorm: the account's setup backup (folderstorm/backup, Preferences › Language and updates)
 fs-backup-group = Folderstorm setup backup
-fs-backup-intro = One file with this account's Folderstorm setup: layouts and workspaces, backgrounds, the desktop, Inventory tabs and windows, gesture boards, the world viewport, media choices and the session host's characters. Never passwords, logins, chat or e-mail addresses.
+fs-backup-intro = One file with this account's Folderstorm setup: layouts and workspaces, backgrounds, the desktop, Inventory tabs and windows, action boards, the world viewport, media choices and the session host's characters. Never passwords, logins, chat or e-mail addresses.
 fs-backup-export = Export
 fs-backup-export-help = Writes the setup of this profile and of the account logged in to a file you choose, to keep or to carry to another PC.
 fs-backup-export-button = Export…
@@ -3156,7 +3187,7 @@ fs-backup-restore-title = Restore an automatic backup
 fs-backup-from = Backup of { $account }, { $date }, version { $version }.
 fs-backup-newer = Made by a newer version: only the parts this version knows can be imported.
 fs-backup-unknown = Left alone (this version does not know them): { $sections }
-fs-backup-other-account = This backup is of { $account }, not of { $current }. Its gesture boards stay with { $account } and show when that account logs in here; Inventory folders and items only exist in that account's Inventory.
+fs-backup-other-account = This backup is of { $account }, not of { $current }. Its action boards stay with { $account } and show when that account logs in here; Inventory folders and items only exist in that account's Inventory.
 fs-backup-not-logged-in = Not logged in: what points to an Inventory is kept for the account the backup is of.
 fs-backup-skip-inventory = { $count ->
         [one] Leave out the shortcut or tab entry that points to that account's Inventory
@@ -3184,7 +3215,7 @@ fs-backup-section-background = Background around the world
 fs-backup-section-desktop = Desktop in the margins
 fs-backup-section-inventory-tabs = Custom Inventory tabs
 fs-backup-section-inventory-windows = Inventory windows (pin and quiet mode)
-fs-backup-section-gesture-boards = Gesture boards
+fs-backup-section-gesture-boards = Action boards
 fs-backup-section-viewport = World viewport
 fs-backup-section-media = Media choices
 fs-backup-section-session-host = Session host characters
@@ -3220,7 +3251,7 @@ fs-backup-note-windows-inventory = { $count ->
         [one] 1 folder window's mode left out.
        *[other] { $count } folder windows' modes left out.
     }
-fs-backup-note-boards-inventory = Gesture boards left out: their buttons are items of another account's Inventory.
+fs-backup-note-boards-inventory = Action boards left out: their buttons are items of another account's Inventory.
 fs-search-backup = backup back up export import restore save copy transfer migrate setup profile undo
 
 # Folderstorm: chat image upload (folderstorm/chat_upload, Preferences › Chat › Image uploads)

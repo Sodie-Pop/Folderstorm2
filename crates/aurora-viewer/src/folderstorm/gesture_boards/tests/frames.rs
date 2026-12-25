@@ -124,10 +124,13 @@ impl Bench {
                 crate::ui::layout::set_work_area(ctx, screen);
                 crate::ui::layout::set_move_area(ctx, screen);
                 let playing = |_: Uuid| false;
+                let workspaces = ["Building".to_owned(), "Party".to_owned()];
                 let facts = Facts {
                     inv,
                     playing: &playing,
                     gestures_blocked: blocked,
+                    workspaces: &workspaces,
+                    desktop: Default::default(),
                 };
                 out = boards::show(ctx, &p, account, &facts);
             },
@@ -531,4 +534,128 @@ fn the_picker_adds_gestures_and_sounds() {
     bench.click(bench.at(&tr!("fs-gesture-board-add-count", count = 2)));
     let items: Vec<_> = bench.current().tiles.iter().map(|t| t.item).collect();
     assert_eq!(items, [id(101), id(200), id(300)], "in the picker's order, after the tiles there");
+}
+
+/// The plus › *Add a line of chat…*: a line on a channel, sent once a
+/// click; its editor changes it.
+#[test]
+fn a_line_of_chat_is_added_sent_and_edited() {
+    use super::super::store::{Act, To};
+    let mut bench = Bench::new(vec2(600.0, 300.0));
+    let board = bench.account.new_board("Empty").expect("board");
+    bench
+        .ctx
+        .data_mut(|d| d.get_temp_mut_or_default::<View>(view_id()).dialog = Some(Dialog::new_text(board)));
+    bench.frames(3);
+    // nothing to send yet: Save does nothing
+    bench.click(bench.at(tr!("common-save")));
+    assert!(bench.current().tiles.is_empty() && bench.shown(tr!("fs-gesture-board-text")));
+    bench.click(bench.at(tr!("fs-gesture-board-text")) + vec2(40.0, 22.0));
+    bench.type_text("menu");
+    bench.click(bench.at(tr!("fs-gesture-board-channel")));
+    bench.capture("action-board-text");
+    bench.click(bench.at(tr!("common-save")));
+    let sent = Act::Text {
+        text: "menu".into(),
+        to: To::Channel(1),
+    };
+    assert_eq!(bench.current().tiles[0].act, Some(sent.clone()));
+    bench.click(bench.at("menu"));
+    assert_eq!(bench.out, [Request::Do(sent)], "one click, one line");
+    // edited: shouted instead, under a label
+    bench.click_with(bench.at("menu"), egui::PointerButton::Secondary);
+    bench.click(bench.at(tr!("fs-gesture-board-edit")));
+    bench.click(bench.at(tr!("fs-gesture-board-shout")));
+    bench.click(bench.at(tr!("common-save")));
+    assert_eq!(
+        bench.current().tiles[0].act,
+        Some(Act::Text {
+            text: "menu".into(),
+            to: To::Shout
+        })
+    );
+    assert_eq!(bench.current().tiles.len(), 1);
+}
+
+/// An outfit, a workspace and a command are chosen from their list; a
+/// landmark and an outfit are dropped.
+#[test]
+fn the_other_tiles_are_added_and_ask_what_they_do() {
+    use super::super::store::Act;
+    let mut bench = Bench::new(vec2(600.0, 300.0));
+    // (without a root the inventory counts as not loaded yet)
+    bench.inv.root = id(90_000);
+    for folder in bench.inv.folders.values_mut() {
+        if folder.info.parent.is_nil() && !folder.library {
+            folder.info.parent = id(90_000);
+        }
+    }
+    let landmark = id(400);
+    bench.inv.add_items(vec![item(400, id(8000), "Beach club", 3, id(1400))]);
+    let board = bench.account.new_board("Empty").expect("board");
+    for (kind, row) in [
+        (Kind::Workspace, "Building"),
+        (Kind::Command, crate::ui::toolbar::command("inventory").expect("command").label()),
+    ] {
+        bench
+            .ctx
+            .data_mut(|d| d.get_temp_mut_or_default::<View>(view_id()).dialog = Some(Dialog::choose(board, kind)));
+        bench.frames(3);
+        if kind == Kind::Command {
+            // (the list is long: its search first)
+            bench.click(bench.at(tr!("fs-gesture-board-filter")));
+            bench.type_text(row);
+            bench.capture("action-board-commands");
+            let rows: Vec<Pos2> = bench.texts.iter().filter(|(t, ..)| t == row).map(|(_, r, _)| r.center()).collect();
+            bench.click(*rows.last().expect("the command is listed"));
+        } else {
+            bench.click(bench.at(row));
+        }
+    }
+    // (an outfit of the demo)
+    let outfit = (id(704), bench.inv.folders[&id(704)].info.name.clone());
+    // (above the line at the bottom that says what a drop did)
+    let empty = bench.rect(tr!("fs-gesture-board-title")).center() + vec2(200.0, 170.0);
+    for carried in [landmark, outfit.0] {
+        crate::ui::inventory::drag::demo_carry(&bench.ctx, vec![carried]);
+        bench.pointer = empty;
+        bench.frames(2);
+        bench.frame(vec![egui::Event::PointerButton {
+            pos: empty,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        bench.frames(2);
+    }
+    bench.capture("action-board");
+    let wear = Act::Outfit {
+        folder: outfit.0,
+        add: false,
+    };
+    let acts: Vec<_> = bench.current().tiles.iter().map(|t| (t.item, t.act.clone())).collect();
+    assert_eq!(
+        acts,
+        [
+            (Uuid::nil(), Some(Act::Workspace { name: "Building".into() })),
+            (Uuid::nil(), Some(Act::Command { id: "inventory".into() })),
+            (landmark, None),
+            (Uuid::nil(), Some(wear.clone())),
+        ]
+    );
+    let name = bench.inv.items[&landmark].name.clone();
+    bench.click(bench.at(&name));
+    bench.click(bench.at(&outfit.1));
+    bench.click(bench.at("Building"));
+    assert_eq!(
+        bench.out,
+        [
+            Request::Play {
+                original: landmark,
+                kind: Kind::Landmark
+            },
+            Request::Do(wear),
+            Request::Do(Act::Workspace { name: "Building".into() }),
+        ]
+    );
 }

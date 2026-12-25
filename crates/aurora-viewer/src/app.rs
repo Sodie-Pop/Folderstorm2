@@ -23233,7 +23233,7 @@ impl App {
                 );
                 ui::inventory::view::set_picker_sort(&ctx, self.settings.inventory.sort);
                 timed!("show_gestures", self.show_gestures(&ctx, &p));
-                self.folderstorm_gesture_boards(&ctx, &p); // Folderstorm: gesture boards
+                self.folderstorm_gesture_boards(&ctx, &p, &mut a); // Folderstorm: gesture boards
                 self.folderstorm_desktop(&ctx, &p, &mut a); // Folderstorm: the margins' desktop
                 timed!("show_texture_library", self.show_texture_library(&ctx, &p));
                 // the dual-panel layout, from the toolbar or the window's button

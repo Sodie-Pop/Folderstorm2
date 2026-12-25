@@ -1,7 +1,7 @@
 //! The gesture boards of the account logged in
 //! (`settings.folderstorm_gesture_boards`, row 3.1).
 //!
-//! Every tile is an item of that account's Inventory: the boards always go
+//! Most tiles are an item of that account's Inventory: the boards always go
 //! back under the account the backup was made by, never under another one,
 //! so an import into another account stores them for their own account
 //! (shown when it logs in here), or leaves them out.
@@ -67,8 +67,11 @@ impl Section for Boards {
     fn inventory_refs(&self, value: &Value) -> usize {
         super::entries(value.get("boards"))
             .iter()
-            .map(|board| board.get("tiles").and_then(Value::as_array).map_or(0, Vec::len))
-            .sum()
+            .filter_map(|board| board.get("tiles").and_then(Value::as_array))
+            .flatten()
+            // (a line of chat, a workspace or a command is none)
+            .filter(|tile| tile.get("item").is_some() || tile.pointer("/act/do").is_some_and(|act| act == "outfit"))
+            .count()
     }
 }
 
