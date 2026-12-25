@@ -2511,6 +2511,7 @@ bug-toolbar-help = Le rapport reste accessible dans Aide et sur l’écran de co
 folderstorm-viewport = Zone du monde
 folderstorm-viewport-enable = Utiliser une zone du monde personnalisée
 folderstorm-viewport-enable-help = Garde le monde 3D dans une partie de la fenêtre, par exemple un écran d'une fenêtre étendue sur plusieurs. L'inventaire, la carte, la discussion, les préférences et les autres fenêtres peuvent alors se placer à côté sans couvrir le monde.
+folderstorm-viewport-no-frame-generation = La génération d'images est désactivée tant que le monde n'occupe qu'une partie de la fenêtre : les images ajoutées seraient déformées.
 folderstorm-viewport-left = Marge de gauche
 folderstorm-viewport-right = Marge de droite
 folderstorm-viewport-top = Marge du haut

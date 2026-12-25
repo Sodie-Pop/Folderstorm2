@@ -12352,7 +12352,10 @@ impl Backend {
     /// Left running behind another workspace, the window's first images
     /// once it was in front again waited up to 1 s each, for up to 11 s.
     fn fg_on(&self) -> bool {
-        self.fg_allowed && self.fg_wanted() && self.taa.as_ref().is_some_and(|t| t.dlss.is_some())
+        self.fg_allowed
+            && self.world_rect.is_none() // Folderstorm: the picture is the window's, the depth and motion the world's part
+            && self.fg_wanted()
+            && self.taa.as_ref().is_some_and(|t| t.dlss.is_some())
     }
 
     /// Linux: sl-ngx's presenter runs for Reflex alone, real frames only
@@ -14457,7 +14460,7 @@ impl Backend {
                 // again, so that the presenter and Reflex follow; that try
                 // waits for a frame that can run it)
                 let size = (self.config.width, self.config.height);
-                let can_run = self.fg_allowed && !surface.minimised;
+                let can_run = self.fg_allowed && self.world_rect.is_none() && !surface.minimised; // Folderstorm: world_rect, as `fg_on`
                 if self
                     .fg_gave_up
                     .frame(self.settings.frame_generation(), size, can_run, Instant::now())
@@ -14599,6 +14602,7 @@ impl Backend {
                 // (with TAA or FSR: DLSS has its own frame generation)
                 let wanted = self.settings.fsr_fg
                     && self.fg_allowed
+                    && self.world_rect.is_none() // Folderstorm: as `fg_on`
                     && self.taa.as_ref().is_some_and(|t| t.dlss.is_none())
                     && !external_output
                     && !self.external
