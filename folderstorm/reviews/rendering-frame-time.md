@@ -1,11 +1,48 @@
 # Review: rendering and frame time
 
-Reviewed at commit `dac447af`, on 2026-12-24.
+Reviewed at commit `dac447af`, on 2026-12-24. The fixes below were made on the
+same branch afterwards.
 
 Scope: the render loop, GPU resources, texture and mesh loading, draw calls,
 culling, and anything that causes stutter or a low frame rate. Networking,
-memory and crashes, and the interface are covered by other reviews. No code
-was changed.
+memory and crashes, and the interface are covered by other reviews.
+
+## Result
+
+Each finding was checked again before anything was changed. Six are fixed and
+seven are left as they are.
+
+**Fixed**
+
+| # | What changes for the user | Upstream files touched |
+|---|---|---|
+| 1 | A texture that finds the staging memory full stays compressed: a quarter of the bytes to send and to keep, and nothing is decoded twice. The part about meshes is left alone (see the finding) | `upload.rs`, `textures.rs` (aurora-render), `scene/textures.rs` |
+| 2 | Frame generation is off while a custom world viewport is set, and Preferences says so | `renderer.rs` |
+| 3 | A flexible prim gets a new mesh only once it has moved a quarter of a pixel | `scene/flexible.rs` |
+| 5 | After Economy's release, the culling has room for every face again | None: fork code |
+| 10 | Assistant and monitor work is no longer done for nothing. The part about window names is left alone (see the finding) | `app.rs`; the rest is fork code |
+| 13 | A cached texture can be recognised as foliage | `scene/textures.rs` |
+
+**Not changed**
+
+| # | Why |
+|---|---|
+| 4 | The stutter does not hold up: the pass took 4.4 ms for 12,000 textures in a build without optimisation, so well under that in a release. The slow rhythm at low frame rates is real, but the pass, the notes of sizes it reads and the memory steps all count the same 30 frames: that change belongs upstream |
+| 6 | The gain is unknown without a real graphics card, and upstream's figures suggest it is small |
+| 7 | Upstream has fixed it since (`PendingUploads::rerank`, #6728). The fix arrives with the open upstream sync (#146) |
+| 8 | Needs new pipelines for one group of graphics cards, and pictures compared on real ones. How many glowing faces a real scene has was not measured |
+| 9 | Does not hold up: 8,192 particles, the most there can be, take about 0.35 ms to sort and gather (timed apart from the viewer, release build). The same list also feeds mirrors, reflections and the second camera, so leaving out what is behind the main camera would lose particles there |
+| 11 | Only with a non-default option. Keeping a second set of targets costs video memory for everyone who uses it |
+| 12 | The gain is unknown without a real graphics card |
+
+**Still to be tested on a real graphics card:** see "To test" at the end.
+
+**The upstream sync in #146** changes the same places as fixes 1, 2 and 13, and
+does not make them unnecessary: with it, compressed data that finds no room is
+still thrown away, frame generation still ignores the viewport, and a cached
+texture still brings no level to classify. Finding 5's wrong size is still there
+too. Whichever is merged second has small conflicts to resolve in `renderer.rs`
+and `scene/textures.rs`.
 
 ## How sure each finding is
 
@@ -15,10 +52,12 @@ was changed.
 | **Read** | Follows from the code; not reproduced or timed |
 | **Upstream figure** | The cost was measured by upstream and is recorded in `TASKS.md` or in a code comment |
 
-**No frame time was measured for this review.** The review machine has only a
+**No frame time of the viewer was measured.** The review machine has only a
 software graphics driver (llvmpipe), which took many seconds for one frame of
 the demo. The ranking is therefore a judgement from the code and from
-upstream's figures. Each finding says how to measure it on a real card.
+upstream's figures. Each finding says how to measure it on a real card. A few
+parts that run on the processor were timed on their own while fixing; those
+figures say so.
 
 ## Ranking
 
@@ -38,11 +77,7 @@ upstream's figures. Each finding says how to measure it on a real card.
 | 12 | Weather memories are drawn, then copied, every frame | GPU time | Upstream | Low: weather only | Read |
 | 13 | Textures from the compressed cache are never recognised as foliage | Bug (weather) | Upstream | Low | Read |
 
-Suggested order of work: **2 and 5** first (fork bugs, a few lines each), then
-**1** once a log from the grid confirms it happens, then **3** and **4**.
-
-"Upstream" findings are in code we merge from Aurora. By our own rules
-(`AGENT_RULES.md` section 2) they are better sent upstream than patched here.
+The findings below are as first written, each followed by what was done.
 
 ---
 
@@ -95,6 +130,16 @@ problem. `AURORA_MAPPABLE_MB=246` forces the small pool on any card.
 3. Start fewer decodes while the pool is full or many uploads are waiting.
 4. Reserve one region per mesh instead of one per face.
 
+**Done:** suggestions 1 and 2. When the pool has no room, the compressed blocks
+are kept in memory and get a buffer of their own when their turn comes, within
+the frame's usual upload budget (`folderstorm_kept.rs`, `folderstorm_uploads.rs`).
+They count as `direct` in the `streaming:` line. Textures that cannot be
+compressed go the old way.
+
+**Left alone:** the wait of mesh jobs is deliberate back-pressure, as the comment
+in `scene/jobs.rs` explains. Suggestion 3 is no longer needed as much, and would
+slow downloads that today finish in time.
+
 ---
 
 ## 2. Frame generation ignores the custom world viewport
@@ -136,6 +181,10 @@ driver was too slow to reach a usable frame.
   and out. DLSS: give the picture's tags the rectangle's `left` and `top`,
   which are always 0 today.
 
+**Done:** the "now" part, for DLSS and for FSR. NVIDIA Reflex stays available. The
+test mode `AURORA_FG_PROTO` still runs with a viewport, to work on the "later"
+part.
+
 ---
 
 ## 3. Flexible prims are rebuilt and sent every frame at any distance
@@ -170,6 +219,31 @@ Two further costs are not mentioned there:
 2. Build the picking copy only when a ray reaches the prim, and share the
    indices.
 3. Reuse the vertex buffers between frames.
+
+**Measured while fixing** (in a small program that calls `aurora-prim`; release
+build, one core, 640 flags of 126 vertices):
+
+| Part, per frame | Time |
+|---|---|
+| Physics | about 1.3 ms |
+| Mesh alone, without the picking copy and the upload | 3 to 4 ms |
+| The new test of whether it moved | about 0.15 ms |
+
+**Done:** not the Legacy Viewer's period, whose steps can be seen. The physics
+still runs each frame, and the mesh is rebuilt once a point of it is a quarter
+of a pixel away from where it is drawn, at the distance of the flag or of its
+shadow, whichever is nearer; and every two seconds in any case
+(`folderstorm_flexible.rs`). In the same measurement, with the flags spread
+over 96 m:
+
+| Wind | Meshes still rebuilt |
+|---|---|
+| None, or steady | 1 % |
+| Swinging all the time, 60 fps | about 65 % |
+| Swinging all the time, 144 fps | about 40 % |
+
+`AURORA_FLEXI_CULL=0` rebuilds every one each frame, to compare. A mesh kept is
+counted in `flexies_held`.
 
 ---
 
@@ -209,6 +283,16 @@ the frame rate.
 Run the pass on a clock (for example twice a second), with the halving scaled to
 the time passed. Split the walk over several frames, as the reflection probes'
 scan already does (`ScanPass` in `scene/probes.rs`).
+
+**Measured while fixing:** 4.4 ms for 12,000 textures in the test build, which is
+not optimised. Similar loops that were timed in both kinds of build ran ten to
+twenty times faster in the release build, so this is probably under 0.5 ms: not
+a stutter.
+
+**Not changed.** What remains is the rhythm at low frame rates. The sizes on
+screen are noted for one object in 30 per frame, and the pass must come after
+all of them, so both would have to move to a clock together. That is a change
+inside upstream's list building, better proposed to Aurora.
 
 ---
 
@@ -264,6 +348,8 @@ self.masks_made += 1;
 Also check `cull.masks()` (size and counter) in the fork's test, so that the next
 upstream change of this kind fails it.
 
+**Done**, as suggested, with the check in the test.
+
 ---
 
 ## 6. Blended faces are drawn in several extra passes
@@ -314,6 +400,9 @@ and uploads do not.
 **Suggested fix:** when finding 4's pass runs, rebuild the queue with current
 sizes if it holds more than one frame's worth.
 
+**Not changed:** upstream's own fix (#6728) comes with the upstream sync of
+2026-12-23.
+
 ---
 
 ## 8. Glowing faces are drawn one at a time
@@ -354,6 +443,8 @@ fountains and then facing away: `p_part_sim` and `p_part_list`.
 **Suggested fix:** keep the simulation as it is, but skip sources whose bounds are
 outside the view (with a margin for ribbons) when making the list.
 
+**Not changed:** see "Result".
+
 ---
 
 ## 10. Fork work done every frame while its feature is off
@@ -379,6 +470,13 @@ for everyone, and the first two make new allocations every frame.
 **Suggested fix:** return early when assistant access is off and no call is
 waiting; make the HUD names only while that page is open; list the
 monitors on a clock, not while minimised, as upstream's `screen_rate.rs` does.
+
+**Correction:** the second point does not hold up. The worn HUDs are looked up only
+while Preferences is open, and what is left costs little.
+
+**Done:** the first and third points. The assistant's view was in fact built twice
+per frame. With access off, both leave out what only a call reads. The monitors are listed once a second by the clock,
+and not while the window is minimised.
 
 ---
 
@@ -429,6 +527,10 @@ trees made of prims or mesh may therefore no longer count as foliage.
 where the small level is at hand, and store the answer in the cache file. This
 also takes the work off the main thread, where it runs today during uploads.
 
+**Done**, more simply: the job that reads the cache unpacks the one small level
+that the classifier reads, for textures that have transparency. The cache files do
+not change. The classification itself still runs on the main thread.
+
 ---
 
 ## Already known, not counted above
@@ -459,3 +561,23 @@ Not read in full: avatar sync (`sync_avatar`), the light and probe tile sorting
 (`light_tiles.rs`, `probes.rs` in `aurora-render`), and the ray tracing passes.
 DLSS was read only where it meets frame generation. Nothing was run on Windows
 or macOS.
+
+## To test
+
+On a real graphics card, by the person who maintains the fork:
+
+1. **Textures (1):** log in to a busy region and turn around quickly. Nothing should
+   stay blurred or grey. In the log's `streaming:` line, `direct`
+   uploads are now mostly compressed ones. `AURORA_MAPPABLE_MB=246` makes the
+   small pool, and so the shortage, more likely.
+2. **Frame generation (2):** with it on, set a custom world viewport: Preferences
+   shows a note and generated frames stop. Remove the viewport: they come back.
+3. **Flexible prims (3):** look at flags, hair and skirts near and far, in wind
+   and standing still. They should move exactly as before.
+   `AURORA_DEMO_FLEXIBLE=640 AURORA_PROFILE=1`, with and without
+   `AURORA_FLEXI_CULL=0`, gives the gain.
+4. **Economy (5):** put a character in Economy and bring it back. Nothing should
+   be missing.
+5. **Foliage (13):** with Aurora Weather's wind and debris on, visit a region with
+   leafy mesh trees a second time. Leaves should blow from them as on the first
+   visit.
