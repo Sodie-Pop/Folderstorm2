@@ -3651,7 +3651,9 @@ pub fn show(
             || st.windows.iter().any(|w| smart_creator(&w.state.filters))
             || dual.as_deref().is_some_and(|state| smart_creator(&state.filters)))
     {
-        if st.creator_generation != Some(world.inventory.generation) {
+        // Folderstorm: now and then while the inventory loads, not at every frame
+        let due = st.creator_generation.is_none() || crate::folderstorm::kept::lists_due(ctx, world.inventory.generation);
+        if due && st.creator_generation != Some(world.inventory.generation) {
             st.creators = world
                 .inventory
                 .items

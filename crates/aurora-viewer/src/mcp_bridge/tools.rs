@@ -468,31 +468,42 @@ fn search(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {
             && (with_trash || !inv.in_folder_type(id, FT_TRASH))
             && scope.is_none_or(|s| id != s && actions::under(inv, id, s))
     };
-    let name_ok = |name: &str| query.is_empty() || name.to_lowercase().contains(&query);
+    // the name in lower case, when it holds the words
+    let named = |name: &str| Some(name.to_lowercase()).filter(|name| query.is_empty() || name.contains(&query));
     let mut found: Vec<(String, Uuid, bool)> = Vec::new();
     if wanted.is_none_or(|w| w == "folder") {
         for (id, f) in &inv.folders {
-            if *id != inv.root && *id != inv.lib_root && name_ok(&f.info.name) && place_ok(*id, *id) && filters.folder_ok(cx, *id) {
-                found.push((f.info.name.to_lowercase(), *id, true));
+            if *id != inv.root
+                && *id != inv.lib_root
+                && let Some(name) = named(&f.info.name)
+                && place_ok(*id, *id)
+                && filters.folder_ok(cx, *id)
+            {
+                found.push((name, *id, true));
             }
         }
     }
     if wanted.is_none_or(|w| w != "folder") {
         for item in inv.items.values() {
             if wanted.is_none_or(|w| w == kind(item))
-                && name_ok(shown_name(inv, item))
+                && let Some(name) = named(shown_name(inv, item))
                 && place_ok(item.id, item.parent)
                 && filters.item_ok(cx, item)
             {
-                found.push((shown_name(inv, item).to_lowercase(), item.id, false));
+                found.push((name, item.id, false));
             }
         }
     }
+    let total = found.len();
+    let truncated = total > limit;
+    if truncated {
+        // the first ones only are put in order
+        found.select_nth_unstable(limit);
+        found.truncate(limit);
+    }
     found.sort();
-    let truncated = found.len() > limit;
     let results: Vec<Value> = found
         .iter()
-        .take(limit)
         .filter_map(|(_, id, folder)| {
             if *folder {
                 Some(folder_entry(cx, *id))
@@ -501,7 +512,7 @@ fn search(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {
             }
         })
         .collect();
-    Ok(json!({"results": results, "total": found.len(), "truncated": truncated}))
+    Ok(json!({"results": results, "total": total, "truncated": truncated}))
 }
 
 fn list_folder(args: &Value, cx: &Ctx) -> Result<Value, ToolError> {

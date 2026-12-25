@@ -33,6 +33,8 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 // Folderstorm: a custom tab scoped to folders (view/folder_scope.rs)
 mod folder_scope;
+// Folderstorm: more changes followed one by one (view/follow.rs)
+mod follow;
 
 #[test]
 fn my_suitcase_sorts_with_the_system_folders() {
@@ -301,6 +303,7 @@ pub enum SortHeader {
 /// does (indra/newview/llinventorypanel.cpp).
 pub fn set_picker_sort(ctx: &egui::Context, sort: Sort) {
     ctx.data_mut(|data| data.insert_temp(egui::Id::unique("inventory_picker_sort"), sort.legacy()));
+    follow::rest_picker_view(ctx); // Folderstorm: once a frame (view/follow.rs)
 }
 
 pub fn picker_sort(ctx: &egui::Context) -> Sort {
@@ -313,7 +316,7 @@ pub fn picker_sort(ctx: &egui::Context) -> Sort {
 /// support folders and Library placement in one place.
 pub struct PickerOrder {
     version: (Uuid, Uuid, u64, Sort, &'static str),
-    ranks: HashMap<Uuid, usize>,
+    ranks: IdMap<usize>, // Folderstorm: IdMap
     children: IdMap<Vec<Uuid>>,
 }
 
@@ -335,24 +338,16 @@ pub fn picker_order(ctx: &egui::Context, inv: &Inventory) -> std::sync::Arc<Pick
     {
         return order;
     }
-    let mut view = ViewCache::default();
+    // Folderstorm: the view follows the changes since the last order
+    // instead of being made again at each one (view/follow.rs).
+    let kept = follow::picker_view(ctx);
+    let mut view = kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     view.prepare(inv, version.3);
-    // A flattened selector still keeps the user's items before Library.
-    let ranks = [false, true]
-        .into_iter()
-        .flat_map(|library| {
-            view.order
-                .iter()
-                .filter_map(|id| view.entries.get(id))
-                .filter(move |entry| entry.library == library)
-        })
-        .enumerate()
-        .map(|(rank, entry)| (entry.id, rank))
-        .collect();
     let order = std::sync::Arc::new(PickerOrder {
         version,
-        ranks,
-        children: view.children,
+        // A flattened selector still keeps the user's items before Library.
+        ranks: follow::picker_ranks(&view),
+        children: view.children.clone(),
     });
     ctx.data_mut(|data| data.insert_temp(key, order.clone()));
     order
@@ -999,7 +994,7 @@ struct Entry {
     rank: u32,
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)] // Folderstorm: Clone
 struct Query {
     root: Uuid,
     text: String,
@@ -1123,6 +1118,8 @@ pub struct ViewCache {
     holding: Option<IdSet>,
     // Folderstorm: a custom tab's folders and pinned items (view/folder_scope.rs)
     folder_scope: folder_scope::Scope,
+    // Folderstorm: what the columns' keys were read from (view/follow.rs)
+    follow: follow::Follow,
 }
 
 impl ViewCache {
@@ -1164,6 +1161,7 @@ impl ViewCache {
         if self.basis == Some(basis) && self.generation == Some(inv.generation) {
             return;
         }
+        self.follow_context(inv, sort, basis); // Folderstorm: new names, other worn items (view/follow.rs)
         if self.basis == Some(basis) {
             if !self.update(inv, sort) {
                 self.rebuild(inv, sort);
@@ -1180,6 +1178,7 @@ impl ViewCache {
         }
         self.basis = Some(basis);
         self.generation = Some(inv.generation);
+        self.follow.owner = inv.owner; // Folderstorm (view/follow.rs)
         // the plain tree reads the folders' states too: it lists again at
         // every change
         self.built = self.built.wrapping_add(1);
@@ -1367,15 +1366,6 @@ impl ViewCache {
     /// takes its new one, and the folders that held it are dated again.
     /// False when it cannot: the order is then built again (`rebuild`).
     fn update(&mut self, inv: &Inventory, sort: Sort) -> bool {
-        // A sort by type, rights, creator or worn reads a link's original,
-        // or a folder's contents: those change with records it does not
-        // name.
-        if matches!(
-            sort.column,
-            Some(SortColumn::Kind | SortColumn::Rights | SortColumn::Creator | SortColumn::Worn | SortColumn::Count)
-        ) {
-            return false;
-        }
         let Some(changed) = inv.items.changed_since(self.items_revision) else {
             return false;
         };
@@ -1415,6 +1405,13 @@ impl ViewCache {
         } else {
             self.shapes.keys().filter(|id| !inv.folders.contains_key(id)).copied().collect()
         };
+        // A sort by type, rights, creator or worn reads a link's original,
+        // a sort by count a folder's contents: those change with records
+        // the entry does not name.
+        // Folderstorm: they are looked for (view/follow.rs)
+        if !self.follow_column(inv, sort, &mut items, &mut renamed, &added, &removed) {
+            return false;
+        }
         if items.len() + added.len() + removed.len() > UPDATE_MAX {
             return false;
         }
@@ -1807,7 +1804,13 @@ impl ViewCache {
             names,
         };
         let query = self.folder_scope_query(query); // Folderstorm: a custom tab's folders
-        if self.query.as_ref() == Some(&query) {
+        if self.query.as_ref() == Some(&query) && !self.follow.behind {
+            return;
+        }
+        // Folderstorm: a long inventory is searched now and then while it
+        // loads, not at every frame (view/follow.rs)
+        if self.results_wait(inv, &query) {
+            self.query = Some(query);
             return;
         }
         // The scope by folder, once (`rules::under` for each entry walked its
@@ -2128,6 +2131,7 @@ impl ViewCache {
         }
         self.quick_access_tree(root); // Folderstorm: pinned items, flat list (view/folder_scope.rs)
         self.revision = self.revision.wrapping_add(1);
+        self.searched(&query); // Folderstorm (view/follow.rs)
         self.query = Some(query);
     }
 }
@@ -2444,6 +2448,8 @@ mod tests {
     use super::*;
     use crate::world::inventory::{FetchState, Folder};
     use aurora_net::inventory::{InvFolder, InvItem};
+
+    mod follow; // Folderstorm: view/tests/follow.rs
 
     fn id(n: u128) -> Uuid {
         Uuid::from_u128(n)

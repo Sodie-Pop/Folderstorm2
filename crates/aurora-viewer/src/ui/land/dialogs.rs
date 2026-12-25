@@ -23,7 +23,7 @@
 use super::{Dialog, LandUi, PickFor, View, dim};
 use crate::theme::Palette;
 use crate::world::World;
-use crate::world::env_select::{self, SettingsCatalog, SettingsKind};
+use crate::world::env_select::SettingsKind;
 use crate::world::notifications::{Data, Kind};
 use aurora_net::land::{
     AL_BLOCK_EXPERIENCE, FoundExperience, LandCommand, ObjectOwner, RT_GROUP, RT_LIST, RT_OTHER, RT_OWNER, XP_PROPERTY_GRID,
@@ -912,9 +912,9 @@ fn experience_picker(ui: &mut egui::Ui, p: &Palette, world: &mut World, f: &mut 
 /// the target takes; OK applies it (onPickerCommitted).
 fn environment_picker(ui: &mut egui::Ui, p: &Palette, world: &mut World, f: &mut EnvironmentPicker, close: &mut bool) {
     // the settings folders load as the environment selector's do
-    let loading = env_select::scan_step(&mut world.inventory) > 0;
-    let ranks = crate::ui::environment::list_ranks(ui.ctx(), &world.inventory);
-    let catalog = SettingsCatalog::build(&world.inventory, |id| ranks.rank(id));
+    // Folderstorm: the lists kept (folderstorm/settings_lists.rs)
+    let loading = crate::folderstorm::settings_lists::scan(ui.ctx(), &mut world.inventory) > 0;
+    let lists = crate::folderstorm::settings_lists::settings_lists(ui.ctx(), &world.inventory);
     ui.horizontal(|ui| {
         let width = ui.available_width() - 20.0 - ui.spacing().item_spacing.x;
         crate::ui::widgets::search_text_edit(ui, p, &mut f.filter, |edit| {
@@ -932,7 +932,7 @@ fn environment_picker(ui: &mut egui::Ui, p: &Palette, world: &mut World, f: &mut
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let mut any = false;
-            for (kind, c) in catalog.choices(settings_kinds(f.track), |id| ranks.rank(id)) {
+            for (kind, c) in lists.catalog.choices(settings_kinds(f.track), |id| lists.ranks.rank(id)) {
                 let icon = match kind {
                     SettingsKind::Day => "sunrise-filled",
                     SettingsKind::Sky => "sun-filled",
@@ -972,7 +972,7 @@ fn environment_picker(ui: &mut egui::Ui, p: &Palette, world: &mut World, f: &mut
         if answer && let Some(asset) = f.selected {
             let name = settings_kinds(f.track)
                 .iter()
-                .find_map(|k| catalog.name_of(*k, asset))
+                .find_map(|k| lists.catalog.name_of(*k, asset))
                 .unwrap_or_default()
                 .to_owned();
             chosen = Some((asset, name));

@@ -455,8 +455,9 @@ impl OmnifilterUi {
             .min_scrolled_height(log_height)
             .auto_shrink([false, false])
             .stick_to_bottom(true)
-            .show(ui, |ui| {
-                for (t, name) in &engine.log {
+            // Folderstorm: only the rows in sight are laid out
+            .show_rows(ui, ui.spacing().interact_size.y.max(18.0), engine.log.len(), |ui, rows| {
+                for (t, name) in engine.log.range(rows) {
                     let (short, full) = log_times(*t);
                     ui.horizontal(|ui| {
                         ui.add_sized(Vec2::new(80.0, 18.0), egui::Label::new(short)).on_hover_text(full);
