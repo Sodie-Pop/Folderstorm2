@@ -319,18 +319,8 @@ pub struct RegionTitles {
 impl RegionTitles {
     /// loadFromDisk; a file that cannot be read starts empty.
     pub fn load(path: PathBuf) -> Self {
-        let saved = match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice::<Saved>(&bytes).unwrap_or_else(|e| {
-                log::warn!("region group titles unreadable ({e}): {}", path.display());
-                Saved::default()
-            }),
-            Err(e) => {
-                if e.kind() != std::io::ErrorKind::NotFound {
-                    log::warn!("region group titles not read ({e}): {}", path.display());
-                }
-                Saved::default()
-            }
-        };
+        // Folderstorm: an unreadable file is kept, not replaced (folderstorm/small_files.rs)
+        let saved = crate::folderstorm::small_files::json::<Saved>(&path, "region group titles").unwrap_or_default();
         log::info!("region group titles: {} rule(s)", saved.rules.len());
         RegionTitles {
             saved,
@@ -352,15 +342,9 @@ impl RegionTitles {
         let Some(path) = &self.path else {
             return;
         };
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
         match serde_json::to_vec_pretty(&self.saved) {
-            Ok(bytes) => {
-                if let Err(e) = std::fs::write(path, bytes) {
-                    log::warn!("region group titles not saved ({e}): {}", path.display());
-                }
-            }
+            // Folderstorm: replaced at once, a refused write tried again (folderstorm/small_files.rs)
+            Ok(bytes) => crate::folderstorm::small_files::save(path, "region group titles", bytes),
             Err(e) => log::warn!("region group titles not encoded: {e}"),
         }
     }

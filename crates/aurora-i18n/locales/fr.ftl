@@ -3190,6 +3190,7 @@ fs-backup-imported = { $count ->
        *[other] { $count } parties importées.
     }
 fs-backup-section-failed = { $section } non importé : { $reason }
+fs-backup-section-left-out = { $section } laissé de côté : { $reason }
 fs-backup-undo-hint = Pour annuler, restaurez la sauvegarde faite avant l'importation, dans Sauvegardes automatiques.
 fs-backup-unreadable = son contenu ne peut pas être lu
 fs-backup-no-account = la sauvegarde ne dit pas quel compte l'a faite

@@ -373,11 +373,13 @@ fn the_shared_file_is_written_after_the_edits_and_read_again_when_another_window
     let mut store = Store::at(path.clone());
     assert_eq!(*store.get(t0), Shared::default(), "no file: the defaults");
     store.set(on(), t0);
-    assert!(store.due(t0).is_none(), "a slider still moving");
-    let (written, bytes) = store.due(t0 + Duration::from_secs(1)).expect("due");
-    assert_eq!(written, path);
-    assert!(store.due(t0 + Duration::from_secs(2)).is_none(), "once");
-    std::fs::write(&path, &bytes).expect("write");
+    assert!(!store.due(t0), "a slider still moving");
+    store.flush(t0);
+    assert!(!path.exists());
+    assert!(store.due(t0 + Duration::from_secs(1)));
+    store.flush(t0 + Duration::from_secs(1));
+    assert!(!store.due(t0 + Duration::from_secs(2)), "once");
+    assert!(crate::saves::wait_for(&path, crate::saves::BEFORE_READ));
     // another window reads it
     let mut other = Store::at(path.clone());
     assert!(other.get(t0).enabled);
@@ -388,9 +390,61 @@ fn the_shared_file_is_written_after_the_edits_and_read_again_when_another_window
     std::fs::write(&path, serde_json::to_vec(&changed).expect("json")).expect("write");
     let later = t0 + Duration::from_secs(30);
     assert_eq!(other.get(later).volume, 0.25);
-    // a broken file reads as the defaults
+    // a broken file reads as the defaults, and is copied aside
     std::fs::write(&path, b"{not json").expect("write");
-    assert_eq!(*Store::at(path).get(t0), Shared::default());
+    assert_eq!(*Store::at(path.clone()).get(t0), Shared::default());
+    let kept = crate::tolerant::backup_path(&path);
+    assert_eq!(std::fs::read(kept).expect("copied aside"), b"{not json");
+}
+
+/// An edit made just before the viewer closes is written, and a folder that
+/// refuses the write keeps it for later.
+#[test]
+fn an_edit_just_before_the_exit_or_refused_by_the_disk_is_not_lost() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let t0 = Instant::now();
+    let path = dir.path().join(store::FILE);
+    let mut store = Store::at(path.clone());
+    store.save_before_exit();
+    assert!(!path.exists(), "nothing edited, nothing written");
+    store.set(on(), t0);
+    store.save_before_exit();
+    assert!(Store::at(path).get(t0).enabled);
+    // the folder refuses the write: a file in its place since the start
+    let folder = dir.path().join("profile");
+    let path = folder.join(store::FILE);
+    let mut store = Store::at(path.clone());
+    std::fs::write(&folder, b"in the way").expect("write");
+    store.set(on(), t0);
+    store.save_before_exit();
+    assert!(Store::at(path.clone()).get(t0).enabled, "kept in memory");
+    std::fs::remove_file(&folder).expect("removed");
+    crate::folderstorm::small_files::retry_now();
+    assert!(std::fs::read(&path).is_ok(), "written once the folder takes it");
+}
+
+/// The file there and unreadable: the choices of the other windows are not
+/// replaced, and are taken as soon as it reads.
+#[test]
+fn a_shared_file_that_cannot_be_read_is_never_replaced() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let t0 = Instant::now();
+    let path = dir.path().join(store::FILE);
+    std::fs::create_dir(&path).expect("folder in its place");
+    let mut store = Store::at(path.clone());
+    assert_eq!(*store.get(t0), Shared::default());
+    std::fs::remove_dir(&path).expect("removed");
+    let theirs = serde_json::to_vec(&on()).expect("json");
+    std::fs::write(&path, &theirs).expect("write");
+    let mine = Shared {
+        volume: 0.25,
+        ..Shared::default()
+    };
+    store.set(mine, t0);
+    store.save_before_exit();
+    assert!(crate::saves::wait_for(&path, crate::saves::BEFORE_READ));
+    assert_eq!(std::fs::read(&path).expect("read"), theirs);
+    assert!(store.get(t0 + Duration::from_secs(30)).enabled, "read again");
 }
 
 // ---- files -----------------------------------------------------------------

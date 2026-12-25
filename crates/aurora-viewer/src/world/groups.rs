@@ -213,9 +213,8 @@ impl GroupChats {
 
     /// FSFavoriteGroups::loadFavorites (an LLSD array of group ids).
     pub fn load_favorites(&mut self, path: PathBuf) {
-        self.favorites = std::fs::read(&path)
-            .ok()
-            .and_then(|b| aurora_llsd::from_xml(&b).ok())
+        // Folderstorm: an unreadable file is kept, not replaced (folderstorm/small_files.rs)
+        self.favorites = crate::folderstorm::small_files::llsd(&path, "pinned groups")
             .map(|v| v.as_array().iter().map(|g| g.as_uuid()).filter(|g| !g.is_nil()).collect())
             .unwrap_or_default();
         self.favorites_path = Some(path);
@@ -232,12 +231,8 @@ impl GroupChats {
         let mut ids: Vec<Uuid> = self.favorites.iter().copied().collect();
         ids.sort();
         let list = aurora_llsd::Llsd::from(ids.into_iter().map(aurora_llsd::Llsd::from).collect::<Vec<_>>());
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Err(e) = std::fs::write(path, aurora_llsd::to_xml(&list)) {
-            log::warn!("pinned groups not saved ({e}): {}", path.display());
-        }
+        // Folderstorm: replaced at once, a refused write tried again (folderstorm/small_files.rs)
+        crate::folderstorm::small_files::save(path, "pinned groups", aurora_llsd::to_xml(&list));
     }
 
     pub fn take_commands(&mut self) -> Vec<NetCommand> {
@@ -1224,6 +1219,35 @@ mod tests {
     use super::*;
 
     /// #3720: the server's code never reaches the conversation as it is.
+    /// Folderstorm: the pinned groups come back, and a file that could not
+    /// be read (a folder in its place) is not replaced by the pins of a
+    /// session that never saw it.
+    #[test]
+    fn pinned_groups_are_kept_and_an_unreadable_list_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account").join(FAVORITE_GROUPS_FILE);
+        let id = Uuid::from_u128;
+        let mut groups = GroupChats::default();
+        groups.load_favorites(path.clone());
+        groups.toggle_favorite(id(1));
+        groups.toggle_favorite(id(2));
+        groups.toggle_favorite(id(1));
+        let mut next = GroupChats::default();
+        next.load_favorites(path.clone());
+        assert_eq!(next.favorites.iter().copied().collect::<Vec<_>>(), [id(2)]);
+        let file = std::fs::read(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let mut blind = GroupChats::default();
+        blind.load_favorites(path.clone());
+        assert!(blind.favorites.is_empty());
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, &file).unwrap();
+        blind.toggle_favorite(id(3));
+        assert!(crate::saves::wait_for(&path, crate::saves::BEFORE_READ));
+        assert_eq!(std::fs::read(&path).unwrap(), file);
+    }
+
     #[test]
     fn a_chat_session_error_code_reads_as_a_sentence() {
         assert_eq!(session_error(""), None);

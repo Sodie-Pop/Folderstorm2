@@ -220,7 +220,8 @@ pub struct Frame<'a> {
     pub texture_height: u32,
     /// Rows run bottom-up (OpenGL coordinates).
     pub bottom_up: bool,
-    pub data: &'a [u8],
+    // Folderstorm: was `&'a [u8]`, over memory the plugin writes
+    pub data: crate::shm::SharedBytes<'a>,
 }
 
 pub fn next_power_of_2(v: i32) -> i32 {

@@ -1,6 +1,9 @@
 # Review: memory, crashes and unsafe code
 
-Reviewed at commit `dac447af` (2026-12-22). Report only: no code was changed.
+Reviewed at commit `dac447af` (2026-12-22). Every finding was then checked
+again: 1 to 10 held up and are fixed, 11 is left as it is. See
+[Outcome](#outcome). The findings below describe the code, and give its line
+numbers, as they were before the fixes.
 
 Scope: `unsafe` blocks and FFI, panics that could close the viewer, leaks and
 unbounded caches, use-after-free and aliasing, and error handling that loses
@@ -57,6 +60,57 @@ The tree already has the right tools, so no new mechanism is needed:
 
 `V/world/flying_at_exit.rs` is a short example of the write side.
 `V/settings.rs:3795-3830` and `4768-4776` (`save_blocked`) show the read side.
+
+---
+
+## Outcome
+
+| # | Outcome | Where the change is |
+|---|---|---|
+| 1 | Fixed | upstream file, small hooks |
+| 2 | Fixed | fork |
+| 3 | Fixed | upstream file, with the logic in a fork module |
+| 4 | Fixed | upstream files, one or two hooks each |
+| 5 | Fixed | fork |
+| 6 | Fixed | upstream file, two lines |
+| 7 | Fixed, not measured | upstream file, small hooks |
+| 8 | Fixed | upstream file, a few lines |
+| 9 | Fixed, except for a plugin that shrinks the file | upstream files |
+| 10 | Fixed | upstream files, a few lines each |
+| 11 | Not changed | |
+
+Three fork modules hold the new logic, in `V/folderstorm/`:
+
+- **`small_files.rs`** (1, 2, 4, 5): one set of rules for the small files. A
+  file is replaced at once, never written in place. A refused write is kept,
+  tried again, and tried once more at exit. A file that is there but cannot be
+  read is not replaced during that session. One that does not parse is copied
+  aside first, as `<name>.newer-backup.<ext>`.
+- **`owed_lines.rs`** (3): refused transcript lines are kept in order, up to
+  4 MB in all, and tried again. If only part of a line was written, only the
+  rest is written later.
+- **`event_budget.rs`** (7): the time a slow background loop gives to network
+  events.
+
+Details worth knowing:
+
+- **1**: if the list could not be read at login, setting the status reads it
+  again and adds to it, so the friends hidden before are not forgotten.
+- **2**: an export now says when the characters were left out because their file
+  cannot be read, and an import refuses to replace such a file.
+- **3**: when lines are finally dropped (more than 4 MB waiting, or a disk that
+  still refuses them at exit), only the log says so.
+- **7**: raised from low impact. This fork runs a background character at 5 fps
+  by default (`folderstorm_session::behind::FPS_DEFAULT`), which gave network
+  events 40 ms a second, a third of what Aurora's own comment asks for. The
+  time per frame now follows the frame limit, for windows that are not in
+  front.
+- **9**: the rows are copied out through a raw pointer, so no Rust reference to
+  the shared memory exists any more. A plugin that shrinks the shared file could
+  still crash the viewer on Linux and macOS.
+- **11**: not worth a change. The entries are a few bytes each and are cleared
+  at the next login. Dropping one too early would make the assistant treat an
+  out-of-date listing as current, which is worse than the memory it saves.
 
 ---
 
