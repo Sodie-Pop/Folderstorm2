@@ -91,6 +91,7 @@ fn refusal(reason: SendRefusal) -> &'static str {
         SendRefusal::Restricted => tr!("folderstorm-chat-refused-restricted"),
         SendRefusal::Empty => tr!("folderstorm-chat-refused-empty"),
         SendRefusal::Repeated => tr!("folderstorm-chat-refused-repeated"),
+        SendRefusal::JumpBox => tr!("folderstorm-chat-refused-jump"),
     }
 }
 

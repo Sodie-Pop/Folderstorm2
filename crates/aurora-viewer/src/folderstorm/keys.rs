@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 /// One of the fork's keyboard actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Key {
+    /// The jump box (row 6.6), shown or put away.
+    JumpBox,
     /// The layouts' switcher, shown or put away.
     LayoutSwitcher,
     /// The one of the toolbar toggle's two layouts that is not in use.
@@ -39,7 +41,8 @@ pub enum Key {
 }
 
 /// Every key, in the order of the Shortcuts page.
-pub const KEYS: [Key; 8] = [
+pub const KEYS: [Key; 9] = [
+    Key::JumpBox,
     Key::LayoutSwitcher,
     Key::LayoutToggle,
     Key::PreviousArrangement,
@@ -54,6 +57,7 @@ impl Key {
     /// The i18n key of its label.
     pub fn label_key(self) -> &'static str {
         match self {
+            Key::JumpBox => "fs-jump-title",
             Key::LayoutSwitcher => "fs-keys-layout-switcher",
             Key::LayoutToggle => "fs-keys-layout-toggle",
             Key::PreviousArrangement => "fs-layouts-previous",

@@ -726,6 +726,8 @@ pub enum SendRefusal {
     Empty,
     /// The line's number was already seen: never said twice.
     Repeated,
+    /// It opens the jump box (`/j`), a window of the character's own viewer.
+    JumpBox,
 }
 
 /// What became of a line the host asked a viewer to say.
