@@ -277,6 +277,7 @@ mod folderstorm_desktop; // Folderstorm: the margins' desktop (folderstorm/deskt
 mod folderstorm_folder_upload; // Folderstorm: folder upload (folderstorm/folder_upload)
 mod folderstorm_gesture_boards; // Folderstorm: gesture boards (folderstorm/gesture_boards)
 mod folderstorm_jump_box; // Folderstorm: the jump box (folderstorm/jump_box)
+mod folderstorm_left_in_world; // Folderstorm: no-copy items (folderstorm/left_in_world)
 mod folderstorm_reminders; // Folderstorm: event reminders (folderstorm/reminders)
 mod folderstorm_simple_view; // Folderstorm: Simple view (folderstorm/simple_view)
 mod folderstorm_viewport;
@@ -23951,6 +23952,7 @@ impl App {
                 timed!("show_gestures", self.show_gestures(&ctx, &p));
                 self.folderstorm_gesture_boards(&ctx, &p); // Folderstorm: gesture boards
                 self.folderstorm_reminders(&ctx, &p); // Folderstorm: event reminders
+                self.folderstorm_left_in_world(&ctx, &p); // Folderstorm: no-copy items left in-world
                 self.folderstorm_desktop(&ctx, &p, &mut a); // Folderstorm: the margins' desktop
                 self.folderstorm_jump_box(&ctx, &p, &mut a); // Folderstorm: the jump box
                 timed!("show_texture_library", self.show_texture_library(&ctx, &p));

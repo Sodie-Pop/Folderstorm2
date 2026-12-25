@@ -387,6 +387,19 @@ With the second, check by hand: *Remind me* on an event turns to *Reminder
 set*, the window lists it, a second click removes it; an event that has
 started has the button greyed, with why.
 
+**No-copy items left in-world (Folderstorm2).** `AURORA_DEMO_LEFT_IN_WORLD=1`
+opens World › Left in-world… with three items, one of them ticked off, and
+makes the plaza someone else's land that returns objects after 10 minutes:
+
+```bash
+AURORA_DEMO=1 AURORA_DEMO_LEFT_IN_WORLD=1 cargo run -p aurora-viewer -- --title "Test no-copy items"
+```
+
+Check by hand: drag the no-copy object of the Objects folder from the
+inventory to the ground. The question comes; *Keep it in inventory* or Escape
+leaves everything as it was, *Rez it anyway* rezzes it and adds it on top of
+the list. A copyable object asks nothing and is not listed.
+
 **Gesture boards (Folderstorm2).** `AURORA_DEMO_GESTURE_BOARDS=1` adds a few
 gestures and sounds to the demo's inventory, seeds two boards in the demo's
 own settings ("Greetings": gestures and sounds, a label, colours, a tile of

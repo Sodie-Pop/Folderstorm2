@@ -742,6 +742,7 @@ pub(super) fn window_icon(id: &str) -> &'static str {
         "toolbar_editor" => "layout-bottombar-filled",
         "particle_editor" => "sparkles-filled",
         "fs_event_reminders" => "bell-ringing-filled", // Folderstorm: event reminders
+        "fs_left_in_world" => "package",               // Folderstorm: no-copy items left in-world
         _ => "layout-grid-filled",
     }
 }
