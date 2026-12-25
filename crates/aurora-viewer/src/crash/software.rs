@@ -75,6 +75,13 @@ impl Painter {
     /// The meshes over what `pixels` already holds (the startup splash
     /// keeps its background from one frame to the next).
     pub fn draw(&self, pixels: &mut [u32], size: [usize; 2], primitives: &[ClippedPrimitive], scale: f32) {
+        self.draw_in(pixels, size, primitives, scale, [0, 0, size[0], size[1]]);
+    }
+
+    /// Folderstorm: the same, in `area` only (left, top, right, bottom):
+    /// what changed in a session host's window
+    /// (`folderstorm_characters/host/ui/canvas.rs`).
+    pub fn draw_in(&self, pixels: &mut [u32], size: [usize; 2], primitives: &[ClippedPrimitive], scale: f32, area: [usize; 4]) {
         for primitive in primitives {
             let Primitive::Mesh(mesh) = &primitive.primitive else { continue };
             let Some(texture) = self.textures.get(&mesh.texture_id) else {
@@ -89,6 +96,16 @@ impl Painter {
                 (primitive.clip_rect.max.x * scale).ceil().max(0.0).min(size[0] as f32) as usize,
                 (primitive.clip_rect.max.y * scale).ceil().max(0.0).min(size[1] as f32) as usize,
             ];
+            // Folderstorm: no more than the area asked for (`draw_in`)
+            let clip = [
+                clip[0].max(area[0]),
+                clip[1].max(area[1]),
+                clip[2].min(area[2]),
+                clip[3].min(area[3]),
+            ];
+            if clip[0] >= clip[2] || clip[1] >= clip[3] {
+                continue;
+            }
             for indices in mesh.indices.as_chunks::<3>().0 {
                 if let (Some(a), Some(b), Some(c)) = (
                     mesh.vertices.get(indices[0] as usize),
@@ -147,8 +164,12 @@ fn triangle(pixels: &mut [u32], size: [usize; 2], clip: [usize; 4], mut v: [Vert
         top_left(v[2].pos, v[0].pos),
         top_left(v[0].pos, v[1].pos),
     ];
+    // Folderstorm: the same pixels, sooner (folderstorm/raster.rs)
+    if crate::folderstorm::raster::plain(pixels, size[0], [min_x, min_y, max_x, max_y], &v, area, inclusive, texture) {
+        return;
+    }
     for y in min_y..max_y {
-        for x in min_x..max_x {
+        for x in crate::folderstorm::raster::span(&v, inclusive, y, min_x..max_x) {
             let p = egui::pos2(x as f32 + 0.5, y as f32 + 0.5);
             let weights = [
                 edge(v[1].pos, v[2].pos, p),

@@ -16,6 +16,7 @@
 //! its own, the cycling monitor, and the monitors' page).
 
 mod bar;
+mod canvas;
 mod comfort;
 mod condensed;
 mod controller; // (session routing: the MCP controller)
@@ -830,7 +831,7 @@ impl Window_ {
         &mut self,
         which: Which,
         surface: &mut softbuffer::Surface<winit::event_loop::OwnedDisplayHandle, std::sync::Arc<Window>>,
-        painter: &mut crate::crash::software::Painter,
+        painter: &mut canvas::Canvas,
         event_loop: &ActiveEventLoop,
     ) -> anyhow::Result<()> {
         let Some(view) = self.view_mut(which) else {
@@ -853,13 +854,16 @@ impl Window_ {
         let mut acts = Vec::new();
         let mut output = context.run_ui(raw, |ui| acts = self.content(ui));
         let primitives = context.tessellate(std::mem::take(&mut output.shapes), output.pixels_per_point);
-        painter.paint(
+        // (`age` 1: the pixels are those of the last frame shown)
+        let kept = buffer.age() == 1;
+        painter.repaint(
             &mut buffer,
             [size.width as usize, size.height as usize],
-            &primitives,
+            primitives,
             &output.textures_delta,
             output.pixels_per_point,
             self.palette.panel,
+            kept,
         );
         // painted: egui checks, in builds with assertions, that the
         // changes were not dropped unapplied
