@@ -546,13 +546,13 @@ fn demo_account(full_names: bool) -> boards::store::Account {
     }
     if let Ok(actions) = account.new_board("Actions") {
         let text = |text: &str, to| Act::Text { text: text.into(), to };
-        let _ = account.add_items(actions, &[gestures[0], sounds[0], Uuid::from_u128(8120)], None);
+        let _ = account.add_items(actions, &[gestures[0], sounds[0], crate::demo::place::landmark_ids(1).0], None);
         for act in [
             text("Welcome to the club, {name}!", To::Say),
             text("/1 menu", To::Say),
             text("lights on", To::Channel(77)),
             Act::Outfit {
-                folder: Uuid::from_u128(702),
+                folder: Uuid::from_u128(704),
                 add: false,
             },
             Act::Workspace { name: "Building".into() },

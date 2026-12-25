@@ -584,6 +584,8 @@ fn the_other_tiles_are_added_and_ask_what_they_do() {
     use super::super::store::Act;
     let mut bench = Bench::new(vec2(600.0, 300.0));
     crate::world::appearance::seed_demo(&mut bench.inv, id(42));
+    let landmark = id(400);
+    bench.inv.add_items(vec![item(400, id(8000), "Beach club", 3, id(1400))]);
     let board = bench.account.new_board("Empty").expect("board");
     for (kind, row) in [
         (Kind::Workspace, "Building"),
@@ -611,8 +613,8 @@ fn the_other_tiles_are_added_and_ask_what_they_do() {
         .find(|(_, f)| f.info.type_default == 47)
         .map(|(id, f)| (*id, f.info.name.clone()))
         .expect("the demo has an outfit");
-    let landmark = id(8120);
-    let empty = bench.rect(tr!("fs-gesture-board-title")).center() + vec2(200.0, 250.0);
+    // (above the line at the bottom that says what a drop did)
+    let empty = bench.rect(tr!("fs-gesture-board-title")).center() + vec2(200.0, 170.0);
     for carried in [landmark, outfit.0] {
         crate::ui::inventory::drag::demo_carry(&bench.ctx, vec![carried]);
         bench.pointer = empty;

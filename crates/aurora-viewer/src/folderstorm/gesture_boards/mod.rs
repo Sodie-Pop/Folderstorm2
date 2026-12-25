@@ -3,8 +3,9 @@
 //! keys and the settings still are): a window of tiles that play gestures
 //! and sounds of the user's inventory, teleport to its landmarks, send a
 //! line of chat, wear an outfit, apply a workspace or run a viewer command,
-//! in several saved boards. One click does one thing. Folderstorm (C++): "World → Gesture board…"
-//! (doc/help.md "Gesture boards", doc/plans/gesture-board.md).
+//! in several saved boards. One click does one thing. Folderstorm (C++):
+//! "World → Gesture board…" (doc/help.md "Gesture boards",
+//! doc/plans/gesture-board.md).
 //!
 //! - [`store`]: the boards as the settings keep them, per account. Pure.
 //! - [`layout`]: tile sizes, pages and search. Pure.
@@ -126,11 +127,6 @@ impl Kind {
     pub fn icon(self) -> &'static str {
         self.mark().unwrap_or("hand-move")
     }
-
-    /// Its original is an item, which the Inventory window can show.
-    pub fn is_item(self) -> bool {
-        matches!(self, Kind::Gesture | Kind::Sound | Kind::Landmark)
-    }
 }
 
 /// A tile's item as the inventory has it now.
@@ -206,9 +202,9 @@ fn held(facts: &Facts, tile: &Tile, kind: Kind) -> Option<&'static str> {
 
 /// What the tile of `item` plays (decision 3 of the plan): a gesture
 /// (asset type 21), a sound (1) or a landmark (3) of the user's own
-/// inventory, a link
-/// followed (`actions::original`, as LLInvFVBridgeAction::doAction does);
-/// never one of the Library or of the Trash.
+/// inventory, a link followed (`actions::original`, as
+/// LLInvFVBridgeAction::doAction does); never one of the Library or of the
+/// Trash.
 pub fn resolve(inv: &Inventory, item: Uuid) -> Item {
     let Some(it) = inv.items.get(&item) else {
         return Item::Missing;

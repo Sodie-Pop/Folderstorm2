@@ -184,6 +184,8 @@ pub(super) fn show(ctx: &egui::Context, p: &Palette, account: &mut Account, fact
 }
 
 fn title(ui: &mut egui::Ui, p: &Palette, text: &str) {
+    // (some are the text of the menu entry that opens the dialog)
+    let text = text.trim_end_matches('…');
     ui.label(RichText::new(text).size(17.0).strong().color(p.ink));
     ui.add_space(6.0);
 }
