@@ -867,6 +867,10 @@ impl PendingUpload {
                 trash.push(pixels);
             }
         }
+        // Folderstorm: a chain kept in memory (folderstorm_uploads.rs)
+        if let Some(kept) = self.staged.map(|mut s| s.data.take_kept()).filter(|b| !b.is_empty()) {
+            trash.push(kept);
+        }
     }
 }
 
@@ -1411,6 +1415,9 @@ fn legacy_bump_diagnostics() -> bool {
 
 #[path = "legacy_bump_stream.rs"]
 mod legacy_bump_stream;
+// Folderstorm: uploads kept in BC7, and the cache's foliage
+#[path = "folderstorm_uploads.rs"]
+mod folderstorm_uploads;
 // Folderstorm: the session host's share of the video memory
 #[path = "folderstorm_textures.rs"]
 pub(crate) mod folderstorm_memory;
@@ -4175,7 +4182,10 @@ impl TextureStreamer {
             }
             spent += match &u.staged {
                 Some(staged) => {
-                    self.stats.uploads_staged += 1;
+                    // Folderstorm: a chain kept in memory is a direct write
+                    let kept = u64::from(staged.data.is_kept());
+                    self.stats.uploads_direct += kept;
+                    self.stats.uploads_staged += 1 - kept;
                     staged.bytes()
                 }
                 None => {
@@ -4826,7 +4836,7 @@ fn texture_result_from(
             None => (TexelFormat::Rgba8, &mips),
         };
         let levels: Vec<(u32, u32, &[u8])> = chain.iter().map(|(w, h, d)| (*w, *h, d.as_slice())).collect();
-        StagedTexture::with_format(pool, format, &levels)
+        folderstorm_uploads::stage(pool, format, &levels) // Folderstorm: was StagedTexture::with_format
     });
     if staged.is_some() {
         mips.retain(|m| m.0.max(m.1) <= 256);
@@ -4881,8 +4891,9 @@ fn read_job(dir: &std::path::Path, id: Uuid, want: u8, blocks: bool, pool: Optio
         match texture_cache::read(&TextureStreamer::transcoded_path(dir, &id), want) {
             Some(Transcoded::Bc7(cached)) => {
                 let levels: Vec<(u32, u32, &[u8])> = cached.levels.iter().map(|(w, h, d)| (*w, *h, d.as_slice())).collect();
-                // (without room in the staging memory: decoded, as before)
-                if let Some(staged) = pool.and_then(|pool| StagedTexture::with_format(pool, TexelFormat::Bc7, &levels)) {
+                // (Folderstorm: without room in the staging memory, kept as
+                // blocks for the main thread; was decoded again)
+                if let Some(staged) = pool.and_then(|pool| folderstorm_uploads::stage(pool, TexelFormat::Bc7, &levels)) {
                     return JobResult::TextureTranscoded {
                         id,
                         info: cached.info,
@@ -4890,7 +4901,7 @@ fn read_job(dir: &std::path::Path, id: Uuid, want: u8, blocks: bool, pool: Optio
                         texture: Box::new(JobResult::Texture {
                             id,
                             discard: cached.discard,
-                            mips: Vec::new(),
+                            mips: folderstorm_uploads::foliage_mips(&cached), // Folderstorm: was empty
                             staged: Some(staged),
                             alpha: cached.alpha,
                             alpha_channel: cached.alpha_channel,
