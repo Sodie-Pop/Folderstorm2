@@ -357,6 +357,21 @@ left (or right) half, centred on it; that `AURORA_DEMO_LOGIN=mfa` and
 `AURORA_DEMO_MONITORS` (or with a single `1920x1080` and a window of that
 size) the login screen fills the window as before.
 
+**Jump box (Folderstorm2).** `AURORA_DEMO_JUMP_BOX=<text>` opens the jump box at
+frame 30 with that text typed (`1`: empty). A text that starts with one of the
+chat words goes through the chat's own path (the log says "a chat word: true"):
+
+```bash
+AURORA_DEMO=1 AURORA_DEMO_JUMP_BOX=sky cargo run -p aurora-viewer -- --title "Test jump box"
+AURORA_DEMO=1 AURORA_DEMO_JUMP_BOX="/j sky" cargo run -p aurora-viewer -- --title "Test jump box from chat"
+```
+
+Check by hand too: `/`, `j`, Enter opens the box and says nothing in the chat;
+`/j` in a conversation opens it and sends nothing; the arrows, Enter and Esc
+work; a greyed entry says why; an outfit and a landmark ask first; the words
+are in Preferences › Commands, and *Jump box* is in Preferences › Shortcuts
+without a key.
+
 **Gesture boards (Folderstorm2).** `AURORA_DEMO_GESTURE_BOARDS=1` adds a few
 gestures and sounds to the demo's inventory, seeds two boards in the demo's
 own settings ("Greetings": gestures and sounds, a label, colours, a tile of

@@ -1165,6 +1165,7 @@ impl ToolbarUi {
     pub fn needs_commands(&self, ctx: &egui::Context, settings: Option<&ToolbarSettings>) -> bool {
         self.open
             || egui::Popup::is_any_open(ctx)
+            || crate::folderstorm::jump_box::is_open(ctx) // Folderstorm: it lists the menus
             || commands::catalogue(ctx).entries.is_empty()
             || settings.is_some_and(|settings| {
                 settings

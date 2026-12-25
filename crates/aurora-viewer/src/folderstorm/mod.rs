@@ -14,6 +14,7 @@ pub mod event_budget;
 pub mod folder_upload;
 pub mod gesture_boards;
 pub mod gpu_diag;
+pub mod jump_box;
 pub mod kept;
 pub mod keys;
 pub mod login_screen;
