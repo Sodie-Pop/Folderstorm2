@@ -2845,6 +2845,53 @@ fs-gesture-board-error-boards = { $count } tableaux au plus.
 fs-gesture-board-error-tiles = { $count } boutons au plus sur un tableau.
 fs-gesture-board-error-missing = Ce tableau ou ce bouton n'existe plus.
 
+# Folderstorm: event reminders (folderstorm/reminders, World › Event reminders… and Remind me on an event of Search)
+fs-reminder-title = Rappels d’événements
+fs-reminder-menu = Rappels d’événements…
+fs-reminder-help = Rechercher › Événements : ouvrez un événement et cliquez sur le bouton à la cloche. Un avis arrive avant le début, avec Téléporter et Afficher sur la carte. Le viewer doit être ouvert et connecté. S’il était fermé, il vous dit à la connexion suivante quels événements ont commencé ou sont finis. Les rappels sont gardés sur cet ordinateur, pour ce compte.
+fs-reminder-notice-label = Avis
+fs-reminder-before-minutes = { $count ->
+    [one] { $count } minute avant
+   *[other] { $count } minutes avant
+}
+fs-reminder-before-hours = { $count ->
+    [one] { $count } heure avant
+   *[other] { $count } heures avant
+}
+fs-reminder-none = Aucun rappel. Dans Rechercher › Événements, ouvrez un événement et cliquez sur le bouton à la cloche.
+fs-reminder-find = Chercher des événements
+fs-reminder-remove = Retirer ce rappel
+fs-reminder-set = Rappel actif
+fs-reminder-set-tip = Cliquez pour retirer ce rappel. Monde › Rappels d’événements… les liste tous.
+fs-reminder-tip = Recevoir un avis { $time } le début de l’événement, si vous êtes connecté.
+fs-reminder-started-tip = Cet événement a déjà commencé.
+fs-reminder-full = { $count } rappels au plus. Retirez-en dans Monde › Rappels d’événements…
+fs-reminder-when = { $weekday } { $day } { $month }, { $time } { $zone }
+fs-reminder-in-minutes = dans { $count } min
+fs-reminder-in-hours = dans { $hours } h { $minutes } min
+fs-reminder-in-days = { $count ->
+    [one] dans { $count } jour
+   *[other] dans { $count } jours
+}
+fs-reminder-now = commence maintenant
+fs-reminder-started = commencé il y a { $count } min
+fs-reminder-notice-soon = { $count ->
+    [one] Événement dans { $count } minute
+   *[other] Événement dans { $count } minutes
+}
+fs-reminder-notice-now = Un événement commence
+fs-reminder-notice-started = { $count ->
+    [one] Événement commencé il y a { $count } minute
+   *[other] Événement commencé il y a { $count } minutes
+}
+fs-reminder-notice-missed = { $count ->
+    [one] Événement manqué
+   *[other] { $count } événements manqués
+}
+fs-reminder-notice-missed-text = Finis pendant que vous étiez déconnecté :
+fs-reminder-notice-missed-more = et { $count } de plus
+fs-reminder-dismiss = Fermer
+
 # Folderstorm: workspaces (folderstorm/workspaces/workspace.rs, checkpoint 6)
 fs-switcher-workspaces = Espaces de travail
 fs-workspaces-one = Espace de travail

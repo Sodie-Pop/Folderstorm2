@@ -2665,6 +2665,47 @@ fs-gesture-board-error-boards = ボードは最大 { $count } 個です。
 fs-gesture-board-error-tiles = 1 つのボードのボタンは最大 { $count } 個です。
 fs-gesture-board-error-missing = そのボードまたはボタンはもう存在しません。
 
+# Folderstorm: event reminders (folderstorm/reminders, World › Event reminders… and Remind me on an event of Search)
+fs-reminder-title = イベントの予定通知
+fs-reminder-menu = イベントの予定通知…
+fs-reminder-help = 検索 › イベントでイベントを開き、「予定通知」をクリックします。開始前に、テレポートと地図のボタンが付いた通知が届きます。ビューアが起動し、ログインしている必要があります。閉じていた場合は、次のログイン時に、始まったイベントと終わったイベントをお知らせします。予定通知はこのアカウント用に、このコンピューターに保存されます。
+fs-reminder-notice-label = 通知
+fs-reminder-before-minutes = { $count ->
+   *[other] { $count } 分前
+}
+fs-reminder-before-hours = { $count ->
+   *[other] { $count } 時間前
+}
+fs-reminder-none = 予定通知はありません。検索 › イベントでイベントを開き、「予定通知」をクリックしてください。
+fs-reminder-find = イベントを探す
+fs-reminder-remove = この予定通知を削除
+fs-reminder-set = 通知を設定済み
+fs-reminder-set-tip = クリックするとこの予定通知を削除します。一覧は「世界 › イベントの予定通知…」にあります。
+fs-reminder-tip = ログイン中、イベント開始の{ $time }に通知します。
+fs-reminder-started-tip = このイベントはすでに始まっています。
+fs-reminder-full = 予定通知は最大 { $count } 件です。「世界 › イベントの予定通知…」で減らしてください。
+fs-reminder-when = { $month }{ $day }日（{ $weekday }）{ $time } { $zone }
+fs-reminder-in-minutes = あと { $count } 分
+fs-reminder-in-hours = あと { $hours } 時間 { $minutes } 分
+fs-reminder-in-days = { $count ->
+   *[other] あと { $count } 日
+}
+fs-reminder-now = まもなく開始
+fs-reminder-started = { $count } 分前に開始
+fs-reminder-notice-soon = { $count ->
+   *[other] イベント開始まであと { $count } 分
+}
+fs-reminder-notice-now = イベントが始まります
+fs-reminder-notice-started = { $count ->
+   *[other] イベントは { $count } 分前に始まりました
+}
+fs-reminder-notice-missed = { $count ->
+   *[other] 見逃したイベント { $count } 件
+}
+fs-reminder-notice-missed-text = ログアウト中に終了しました：
+fs-reminder-notice-missed-more = ほか { $count } 件
+fs-reminder-dismiss = 閉じる
+
 # Folderstorm: workspaces (folderstorm/workspaces/workspace.rs, checkpoint 6)
 fs-switcher-workspaces = ワークスペース
 fs-workspaces-one = ワークスペース

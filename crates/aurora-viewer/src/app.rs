@@ -277,6 +277,7 @@ mod folderstorm_desktop; // Folderstorm: the margins' desktop (folderstorm/deskt
 mod folderstorm_folder_upload; // Folderstorm: folder upload (folderstorm/folder_upload)
 mod folderstorm_gesture_boards; // Folderstorm: gesture boards (folderstorm/gesture_boards)
 mod folderstorm_jump_box; // Folderstorm: the jump box (folderstorm/jump_box)
+mod folderstorm_reminders; // Folderstorm: event reminders (folderstorm/reminders)
 mod folderstorm_simple_view; // Folderstorm: Simple view (folderstorm/simple_view)
 mod folderstorm_viewport;
 mod folderstorm_workspaces; // Folderstorm: layouts (folderstorm/workspaces)
@@ -13244,6 +13245,7 @@ impl App {
         if !matches!(self.screen, Screen::World) {
             ui::appearance::previous_look::forget(&self.egui_ctx);
         }
+        self.folderstorm_reminders_due(); // Folderstorm: event reminders, also for a hibernating character
         let Some(mut gfx) = self.gfx.take() else {
             return;
         };
@@ -23948,6 +23950,7 @@ impl App {
                 ui::inventory::view::set_picker_sort(&ctx, self.settings.inventory.sort);
                 timed!("show_gestures", self.show_gestures(&ctx, &p));
                 self.folderstorm_gesture_boards(&ctx, &p); // Folderstorm: gesture boards
+                self.folderstorm_reminders(&ctx, &p); // Folderstorm: event reminders
                 self.folderstorm_desktop(&ctx, &p, &mut a); // Folderstorm: the margins' desktop
                 self.folderstorm_jump_box(&ctx, &p, &mut a); // Folderstorm: the jump box
                 timed!("show_texture_library", self.show_texture_library(&ctx, &p));
@@ -24419,6 +24422,10 @@ impl App {
                 let had_notifications = self.world.notifications.listed().next().is_some();
                 for (id, r) in answers {
                     if self.region_restart_bell_answer(id, &r) {
+                        continue;
+                    }
+                    // Folderstorm: an event reminder's buttons
+                    if self.folderstorm_reminder_answer(id, &r) {
                         continue;
                     }
                     self.update_notice_answer(id, &r);

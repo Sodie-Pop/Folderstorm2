@@ -23,6 +23,7 @@ pub mod owed_lines;
 pub mod photo_viewport;
 pub mod pick_picture;
 pub mod raster;
+pub mod reminders;
 pub mod rez_overrides;
 pub mod settings_lists;
 pub mod simple_view;
