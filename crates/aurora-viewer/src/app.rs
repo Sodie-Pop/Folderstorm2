@@ -263,6 +263,7 @@ mod folders;
 mod folderstorm_desktop; // Folderstorm: the margins' desktop (folderstorm/desktop)
 mod folderstorm_folder_upload; // Folderstorm: folder upload (folderstorm/folder_upload)
 mod folderstorm_gesture_boards; // Folderstorm: gesture boards (folderstorm/gesture_boards)
+mod folderstorm_simple_view; // Folderstorm: Simple view (folderstorm/simple_view)
 mod folderstorm_viewport;
 mod folderstorm_workspaces; // Folderstorm: layouts (folderstorm/workspaces)
 mod hover_pick;
@@ -4339,6 +4340,7 @@ impl App {
             // account keeps the folder its files are in
             folders::chat_log_logout(&mut self.world.chat_log, &mut self.settings, &mut self.folders);
         }
+        self.folderstorm_simple_view_session_ends(); // Folderstorm: Simple view
         // (the demo's too: the folder to go back to is its session's)
         self.folders.chat_log_previous = None;
         // a parcel's saved preset goes with the session
@@ -5252,6 +5254,7 @@ impl App {
                 // its own bars and selected interface, before the first frame
                 // in the world
                 self.interface_account_login(l.agent_id);
+                self.folderstorm_simple_view_login(l.agent_id); // Folderstorm: Simple view
                 if !self.demo {
                     self.settings.save();
                 }
@@ -8491,6 +8494,7 @@ impl App {
         if let Some(path) = self.name_cache_path() {
             self.world.social.avatar_names.save(&path);
         }
+        self.folderstorm_simple_view_session_ends(); // Folderstorm: Simple view
         self.settings.save();
         // the copies of the script editors closed just before (ui/scripts/backup.rs)
         self.script_editors.back_up_before_exit();
@@ -24640,6 +24644,7 @@ impl App {
         );
         a.exit = self.exit_prompt.show(&ctx, &p, self.in_world());
         a.settings_changed |= self.interface_notice(&ctx, &p);
+        a.settings_changed |= self.folderstorm_simple_view(&ctx, &p); // Folderstorm: Simple view
         if let Some(preset) = self.toolbar_ui.preset_request.take() {
             let layout = self.dock_layout.of(&self.skin.layout, self.settings.chat_bar.hides()).clone();
             let was = self.settings.clone();

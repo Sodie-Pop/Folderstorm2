@@ -1,13 +1,18 @@
 # New user mode: plan
 
-Plan for a **new** feature, asked by the human; not in Folderstorm (C++) and
-not yet a row of [FEATURES.md](../FEATURES.md) (a proposed row is in
-section 12). Planning only: nothing here is implemented, built or run.
-Written 2026-12-24 from Folderstorm2 `main` (`dac447af`).
+Plan for a **new** feature, asked by the human; not in Folderstorm (C++).
+[FEATURES.md](../FEATURES.md) row 6.4. Written 2026-12-24 from Folderstorm2
+`main` (`dac447af`), updated the same day with the human's answers
+(section 11).
+
+**Status.** *Simple view*, its switch, the question at the first logins and
+the payment rule are **built** (section 9, PR 1), waiting for the human's
+validation. *First steps*, the guide of section 5, is **not started**: the
+human put it after Simple view.
 
 Paths are relative to `crates/aurora-viewer/src/` unless they start with
 another folder. Line numbers are those of `dac447af` and will drift. Section 13
-says what was read in the code and what is judgement.
+says what was read in the code, what was tested and what is judgement.
 
 ---
 
@@ -20,24 +25,23 @@ says what was read in the code and what is judgement.
 - **Hidden, never removed.** The simple view only filters what is drawn. Every
   shortcut, link and search still reaches everything, so nobody is stuck when
   a friend says "open World › Region".
-- **Offered once, never imposed.** An account's very first login shows one
-  card: *Start simple* or *Full viewer*. Existing residents see nothing new,
-  and can start either part from the Help menu.
+- **Asked at the first two logins, never imposed.** An account new to this
+  viewer is asked which view it wants, until it answers and twice at most.
+  Anyone can turn Simple view on or off at any time in Preferences or in the
+  Help menu.
 - **One button to leave.** *Full viewer* is always on the top bar, at the end
-  of the menu and in Preferences. It puts back exactly the bars the account
-  had. *Simple view* in the Help menu goes the other way.
-- **About 39 bar controls become 18, 27 Preferences pages become 8**, and the
+  of the menu, in the bars' right click and in Preferences. It puts back
+  exactly the bars the account had. *Simple view* in the Help menu goes the
+  other way.
+- **39 bar controls become 17, 27 Preferences pages become 8**, and the
   Build and Advanced menus go away until asked for.
+- **Every payment is confirmed** in Simple view, until the resident says not
+  to ask up to an amount of their own (L$ 250 proposed).
 - **Cheap to merge.** Aurora already has whole-interface presets, a menu built
-  from a list, right-click menus built as data, an interface saved per
-  account, a first-login flag, an Avatar Welcome Pack and a Destination Guide.
-  New code goes in `folderstorm/new_user/`; upstream files get about 25 marked
-  hook lines (section 8.3).
-- **Five small PRs** (section 9). The first one, the simple view with its
-  switch, is useful alone. The offer at first login comes last, so nobody is
-  offered something unfinished.
-
-Five decisions are needed from you before work starts: section 11.
+  from a list, right-click menus built as data and an interface saved per
+  account. New code is in `folderstorm/simple_view/`; upstream files get small
+  marked hooks (section 8.3).
+- **Simple view first, the guide later** (section 9).
 
 ## 2. What a brand new resident needs in the first hour
 
@@ -88,16 +92,20 @@ bottom (separators not counted).
 
 | | Keep in the simple view | Hidden |
 |---|---|---|
-| **Top** (8) | `aurora_menu`, `first_steps` (new), `bar_navigation`, `bar_balance`, `bar_music`, `bar_volume`, `bar_notifications`, `full_viewer` (new) | `report_bug`, `drawer:interfaces`, `preferences` (still in the menu), `drawer:import_bar`, `bar_status`, `bar_clock`, `bar_ping`, `bar_fps`, `bar_network`, `bar_media` |
+| **Top** (7) | `aurora_menu`, `bar_navigation`, `bar_balance`, `bar_music`, `bar_volume`, `bar_notifications`, **Full viewer** (the menu's own row, `menu:fs-full-viewer`, used as a button) | `report_bug`, `drawer:interfaces`, `preferences` (still in the menu), `drawer:import_bar`, `bar_status`, `bar_clock`, `bar_ping`, `bar_fps`, `bar_network`, `bar_media` |
 | **Bottom** (10) | `bar_chat`, `bar_conversations`, `speak`, `people`, `destinations` (added), `worldmap`, `inventory`, `appearance`, `view`, `snapshot` | `gestures`, `move`, `mouselook`, `vr_view`, `director`, `search`, `places`, `minimap`, `sit`, `ao`, `movelock`, `build_edit`, `build_create`, `build_land` |
 
-- Buttons show **icon and name**, not the icon alone.
+- Buttons show **icon and name**, not the icon alone, each as wide as its name
+  so that they fit a small window.
 - `sit` can go because the floating *Stand* button (`ui/stand_fly.rs`) already
   appears by itself whenever the avatar sits.
 - `destinations` replaces `search` and `places`: a new resident does not yet
   know a name to search for.
-- `move` (on-screen arrows) is offered by step 1 of the guide to anyone who
-  wants it.
+- `move` (on-screen arrows) stays in World › Movement controls; step 1 of the
+  guide will offer it.
+- The bars are **locked**, so a stray drag moves nothing. A right click on a
+  bar offers *Full viewer* in place of the lock and the editor.
+- The user's **own shortcuts** keep working, for hidden buttons too.
 
 This is one bundled interface file in the format of `ui/toolbar/profile.rs`,
 kept in our own folder rather than added to `presets.rs`, whose tests require
@@ -118,8 +126,8 @@ The simple view draws only the ids it knows.
 | **Build** | – | The whole menu |
 | **Contents** | Inventory | Dual panel, texture library, market data, script library, gestures, web browser |
 | **Advanced** | – | The whole menu |
-| **Help** | First steps, Wiki and knowledge base, Grid status, Report abuse, Report a bug, Check for updates, About, the five key hints | Log folder, bumps, server release notes |
-| Last row | **Full viewer…** | – |
+| **Help** | Simple view (the switch, ticked), Wiki and knowledge base, Grid status, Report abuse, Report a bug, Check for updates, About, the version and the five key hints | Log folder, bumps, server release notes |
+| Last row | **Full viewer** | – |
 
 **The menu's search box finds hidden rows too.** `menu::searchable` draws the
 same rows through a filter, so our filter steps aside while a search is typed.
@@ -128,17 +136,19 @@ same rows through a filter, so our filter steps aside while a search is typed.
 
 `entries::world_menu` returns the rows as data, and `action_key`
 (`ui/context/customize.rs`) gives each action a name that does not depend on
-the language. The simple view keeps the rows below and moves **all the others
-into one *More* submenu**, so nothing is lost and both the list and the pie
-work unchanged.
+the language. The simple view puts the rows below first, and moves **all the
+others into one *More* submenu**, so nothing is lost and both the list and the
+pie work unchanged. A row that is greyed out goes to *More* too; Block and
+Report abuse, which are in submenus today, come up to the first level under a
+line of their own.
 
 | Clicked on | Keep |
 |---|---|
 | Object | Touch, Sit, Stand up, Buy, Pay, Open, Take, Object profile, Zoom, Block, Report abuse |
 | Worn object or HUD | Touch, Detach, Stand up |
-| Own avatar | Sit, Stand up, Fly, Appearance, Remove (clothing and attachments), Reset camera |
+| Own avatar | Sit, Stand up, Fly, Change outfit, Remove (clothing and attachments), Profile, Reset camera |
 | Someone else | Profile, Send message, Become friends, Voice call, Offer teleport, Zoom, Pay, Block, Report abuse |
-| Ground | Sit here, About land, Zoom |
+| Ground | Sit here, Stand up, Zoom, About land |
 
 The menus on names (chat, radar, friends list: `avatar_list_menu`,
 `avatar_name_menu`, `chat_sender_menu`) are separate and already social. They
@@ -161,6 +171,8 @@ which ones open by themselves, not the windows.
 The side list of `ui/options.rs` (`sidebar`, line 2458) goes through
 `Page::ALL`.
 
+- **The switch** is the first group of the Aurora page, with the payment rule
+  under it.
 - **Keep 8 of 27**: Aurora (overview), Graphics, Chat, Sound, Privacy,
   Appearance, Accessibility, Controls.
 - **Then one row: *Show all settings***, which lists every page until
@@ -174,8 +186,8 @@ Values worth looking at for a new resident:
 
 | Setting | Default today | Proposal |
 |---|---|---|
-| Ask before paying (`confirm_payments`, `payment_confirm_threshold`) | Above L$ 200 | In the simple view, ask **every time**, without changing the setting (one line in `app/pay.rs`). Decision 4 |
-| Letter keys move the avatar (`letter_keys_move`) | On | Keep, and teach Enter. Decision 3 |
+| Ask before paying (`confirm_payments`, `payment_confirm_threshold`) | Above L$ 200 | In the simple view, ask **every time**, without changing the setting. Each confirmation offers *Don't ask again for payments up to* an amount, L$ 250 proposed, kept once the payment is made; Preferences › Aurora changes it or turns it off. It covers what Aurora's own confirmation covers: the Pay windows of residents, groups and objects. Buying an object has its own window already |
+| Letter keys move the avatar (`letter_keys_move`) | On | Keep (the human's choice); the guide will teach Enter |
 | Hover tips (`hover_tips.enabled`) | Off | Keep off; revisit after people have tried it |
 | Ask before teleporting (`confirm_teleports`) | On | Keep |
 | Music and media autoplay | Off | Keep; the guide says to press play |
@@ -185,11 +197,11 @@ Values worth looking at for a new resident:
 ### 4.7 First-run messages
 
 A first launch must not answer the login with a pile of windows. While the
-offer or step 1 is on screen, our own notices wait. That is the same need as
-FEATURES row 6.2 ("notices shown one at a time"): build the small queue here
-and let 6.2 use it.
+offer is on screen nothing of ours is added, and the offer itself waits until
+the world shows, no other dialog is open and "Your interface has changed" was
+settled. A real queue of notices is FEATURES row 6.2, for later.
 
-## 5. The guided path
+## 5. The guided path (later, not built)
 
 ### 5.1 What it looks like
 
@@ -262,13 +274,14 @@ photos, search). The guide can be replayed from Help, whole or step by step.
 
 | From | How |
 |---|---|
-| The offer | *Full viewer* beside *Start simple* |
+| The question of the first logins | *Full viewer* beside *Use Simple view*; *Not now* keeps the full viewer too |
 | Top bar | **Full viewer** button, always there in the simple view |
-| Main menu | Last row, **Full viewer…** |
-| Right click | *More* shows the hidden rows at once, without switching |
-| Preferences | Aurora page: *View: Simple / Full*; *Show all settings* for one visit |
-| Last card of the guide | *Open the full viewer* |
-| Going back | Help › **Simple view**, or the same choice in Preferences |
+| Main menu | Last row, **Full viewer** |
+| Right click on a bar | **Full viewer** |
+| Right click in the world | *More* shows the hidden rows at once, without switching |
+| Preferences | Aurora page, first row: the *Simple view* switch; *Show all settings* for one visit |
+| Last card of the guide (later) | *Open the full viewer* |
+| Going back | Help › **Simple view**, or the same switch in Preferences |
 
 What happens on *Full viewer*:
 
@@ -278,7 +291,7 @@ What happens on *Full viewer*:
    restart, no login.
 3. A short notice says what happened: *This is the full viewer. Help › Simple
    view goes back.*
-4. The guide keeps its place and goes on if it was running.
+4. Later: the guide keeps its place and goes on if it was running.
 
 There is no confirmation window: the switch loses nothing and undoes in one
 click.
@@ -287,61 +300,65 @@ click.
 editor or a saved interface), their choice wins: the view becomes *Full* and
 the kept bars are dropped. The two can never fight over the bars.
 
-## 7. Who is offered it
+## 7. Who is asked
 
-Three signals exist:
+The human's answer: ask during the first couple of times someone uses the
+viewer, and let anyone turn it on or off at any time in Preferences.
 
-| Signal | Where | Use |
-|---|---|---|
-| The account has never logged in | `login-flags` › `ever_logged_in == "N"` in the login reply (`world/mod.rs:3527`, already used for the starter outfit) | **Offer** |
-| The account was made in this viewer | `signup_ui.show` returns its details to the login form (`app.rs:19829`) | **Offer** (covers a first login that failed half-way) |
-| The account is young | `ui::people::age_days` from the profile's birth date | Not used at first: it needs the profile to arrive, and an alternate account of an old resident is young too |
+- **New to this viewer** means that, at login, the account's folder holds
+  neither `simple_view.json` nor `interface.json`: this viewer never kept
+  anything of its interface. An experienced resident trying the viewer for the
+  first time is asked too.
+- **Asked at its first two logins at most**, once each, and never again after
+  an answer. *Use Simple view* and *Full viewer* are answers; *Not now*,
+  Escape and a click outside put it off to the next login.
+- **Accounts already used in this viewer are not asked** after the update.
+  They have the switch in Help and in Preferences.
+- The question waits for the world to be visible and for any other dialog to
+  close.
 
-The offer waits for the world to be visible, shows once per account, and
-treats Escape as *not now*: full viewer, no second offer. Everyone else finds
-*First steps* and *Simple view* in Help.
+The first plan offered it only to accounts that had never logged in to Second
+Life (`login-flags` › `ever_logged_in`) or that were created here: that is no
+longer needed.
 
-The demo never shows the offer outside its own scenario, as `interface_notice`
-does.
+The demo asks only in its own scenario (section 9).
 
 ## 8. How it is built
 
 ### 8.1 Our own files
 
 ```
-src/folderstorm/new_user/
-  mod.rs        what the rest of the viewer may call; the active flag in egui's data
-  store.rs      the account's file: read, check, write
+src/folderstorm/simple_view/
+  mod.rs        what the rest of the viewer may call; what is published to the
+                interface, and the requests it leaves
+  store.rs      the account's file: read, write
   simple.json   the simple bars (an interface file, ui/toolbar/profile.rs format)
-  view.rs       entering and leaving the simple view: bars, lock, windows
-  menu.rs       the main menu's ids to keep
-  prefs.rs      the Preferences pages to keep
-  steps.rs      the ten steps: text, anchor, finished-when
-  guide.rs      progress: start, next, back, skip, pause, replay (no drawing)
-  card.rs       the card, "I'm lost", the offer and the last card
-  coach.rs      the highlight around a button
-  demo.rs, tests.rs
-src/app/folderstorm_new_user.rs      the app's side: loads, observes, draws
-src/ui/context/folderstorm_simple.rs the right-click filter (a child of ui::context,
-                                     so that upstream's private row types stay private)
+  bars.rs       the simple bars put in place and taken back
+  menu.rs       the main menu's ids to keep, and the switch's own rows
+  prefs.rs      the Preferences pages to keep, "Show all settings"
+  pay.rs        every payment confirmed, "Don't ask again"
+  offer.rs      the question of the first logins
+  tests.rs
+src/app/folderstorm_simple_view.rs    the app's side: loads, switches, asks, demo
+src/ui/context/folderstorm_simple.rs  the right-click filter (a child of ui::context,
+                                      so that upstream's private row types stay private)
+src/ui/options/pages/folderstorm_simple_view.rs  the group in Preferences › Aurora
 ```
 
-For scale: gesture boards, a comparable feature with its own window, store and
-demo, is about 3,400 lines with its tests.
+The guide will have its own folder, `folderstorm/first_steps/`: the two parts
+work separately.
 
 ### 8.2 State
 
-One file per account, `account_dir(agent)/new_user.json`, beside
+One file per account, `account_dir(agent)/simple_view.json`, beside
 `interface.json`:
 
 | Field | Meaning |
 |---|---|
-| `version` | Format, 1 |
-| `view` | `simple` or `full` |
-| `offered` | The offer was answered |
-| `guide` | Off, running, paused or finished; the current step; each step done or skipped |
-| `kept` | The bars to put back: `profile::Profile`, selected interface, lock |
-| `kept_windows` | Radar, mini-map and Conversations as they were |
+| `simple` | Simple view is on |
+| `offers` | The logins that may still ask (2, then 1, then 0; 0 once answered) |
+| `pay_limit` | Payments up to this amount are not confirmed in Simple view; missing: all are |
+| `kept` | What the full viewer gets back: the bars, their base, the selected and the previous interface, the lock; where the open conversations show; and the radar, mini-map and Conversations windows as they were |
 
 - Per account, so an experienced resident's other accounts on the same PC are
   untouched.
@@ -349,32 +366,37 @@ One file per account, `account_dir(agent)/new_user.json`, beside
   `settings/interface_account.rs` does. The demo never writes it.
 - **Not** in `Settings`: no upstream struct, no reset list, no Debug Settings
   row to touch.
-- It holds step names only: no chat, no place, no person. Nothing is sent
-  anywhere.
-- File missing or unreadable while the simple bars are in place: go to the full
-  viewer with the standard interface, so nobody is stuck in between.
+- No chat, no place, no person. Nothing is sent anywhere.
+- The simple bars carry a separator of their own (`separator:fs-simple-view`),
+  so the viewer can tell them from any other. At login the bars and the file
+  are made to agree: file missing or unreadable while the simple bars are in
+  place, the full viewer with the standard interface; Simple view on but other
+  bars in place, the simple bars again. Nobody is stuck in between.
 
 ### 8.3 Hooks in upstream files
 
-Each is a line or two marked `// Folderstorm: new user mode`.
+Each is a few lines at most, marked `// Folderstorm: … Simple view`.
 
-| File | Hook | Lines |
-|---|---|---|
-| `ui/toolbar/commands.rs:266` (`show_children`) | Keep only our ids, unless a search is typed | 1 |
-| `ui/menu.rs:1735` (`filtering`) | Visible to our module | 1 word |
-| `ui/context.rs:845` | `world_menu(…)` goes through our filter; one `mod` line | 2 |
-| `ui/context/customize.rs:269` (`action_key`) | Visible to its parent module | 1 word |
-| `ui/options.rs:2458` (`sidebar`) | Skip hidden pages; draw *Show all settings* | 2 |
-| `ui/bars.rs` | Help rows (near 2033), the two commands (`run_command`, near 3363), their look (near 4424) | 4 |
-| `ui/toolbar/catalogue.rs`, `catalogue_view.rs` | `first_steps`, `full_viewer` | 3 |
-| `ui/toolbar/tests.rs:1961, 1966` | The two counts, as for our three existing buttons | 2 |
-| `app.rs` | `mod`; after `interface_account_login` (5254); at logout beside `release_interface_account` (4336); in `on_app_event` (4508) and `send_from` (3032); draw beside `folderstorm_gesture_boards` (23236); after sign-up (19829) | 7 |
-| `app/pay.rs:35` | Ask every time in the simple view | 1 |
+| File | Hook |
+|---|---|
+| `ui/toolbar/commands.rs` (`show_children`) | Keep only our ids, unless a search is typed or the interface is edited |
+| `ui/menu.rs` (`filtering`) | Visible to our module |
+| `ui/bars.rs` (`main_menus`) | Help › Simple view; the last row, Full viewer |
+| `ui/toolbar.rs` (`interface_edit_menu`) | A bar's right click offers the full viewer |
+| `ui/context.rs` (`show`) | Our menu in place of Aurora's, from the same rows; one `mod` line |
+| `ui/context/customize.rs` (`action_key`) | Visible to its parent module |
+| `ui/options.rs` (`sidebar`) | Skip hidden pages and the section titles; draw *Show all settings* |
+| `ui/options/pages.rs`, `pages/aurora.rs` | Our group first on the Aurora page |
+| `settings/interface_account.rs` (`Account::current`, `apply`) | Visible to our module |
+| `app/pay.rs` | The rule of Simple view; a payment made keeps "Don't ask again" |
+| `ui/pay.rs` | The "Don't ask again" line in the four confirmations (resident and object, in Aurora's window and in the classic one) |
+| `app.rs` | `mod`; at login after `interface_account_login`; at logout and at quit; once a frame beside `interface_notice` |
 
-All are in places upstream changes seldom, or where we already have a hook.
-**No deep change to upstream code is needed.**
+No new toolbar command: a bar button can run a menu row, so *Full viewer* on
+the top bar is the menu's own row. **No deep change to upstream code was
+needed.**
 
-### 8.4 How each step knows it is done
+### 8.4 How each step knows it is done (the guide, later)
 
 Two one-line observers feed `guide.rs`; it never changes what passes.
 
@@ -411,15 +433,15 @@ button, hidden interface, mouselook), the card shows its text alone.
 - **Open windows are remembered per PC, not per account** (`show_people`,
   `show_minimap`, `show_chat` in `settings.json`). Put them back at logout, or
   a newcomer's simple view closes the radar for everyone on that PC.
-- **`new_profile` is not usable** as a first-run signal: graphics set-up
-  consumes it early (`app/gpu_recovery.rs`), and it is about the PC, not the
-  account.
 - **Customized right-click menus** keep their arrangement by group icon and
-  action name. Check that a *More* group never gets saved into it.
+  action name, which are others in the simple menu. So Simple view draws its
+  menu itself: the user's arrangements are neither applied nor written, and
+  come back with the full viewer. The lock and *Customize* are not in it.
 - **Layouts and workspaces** place the bars but do not replace their buttons,
   so they can be used in either view.
-- **Words**: about 90 `fs-newuser-*` texts in English, French and Japanese,
-  short sentences, no jargon without a gloss.
+- **Words**: in English, French and Japanese, short sentences, no jargon
+  without a gloss. Simple view has 17 (`fs-simple-view*`) and its search words;
+  the guide will need about 60 more.
 - **Accessibility**: the highlight is an outline and a line, never colour
   alone; it does not pulse with *Reduce motion* on; the card works from the
   keyboard and follows the text size.
@@ -431,11 +453,12 @@ the merge.
 
 | PR | Contents | You can check |
 |---|---|---|
-| **1. Simple view** | State file, simple bars, main menu filter, *Full viewer* button, Help rows, restore | Switch both ways with your own customized bars; they come back identical |
-| **2. The other surfaces** | Right-click *More*, Preferences short list, windows at start, payment question | Right-click an object, yourself, a stranger, the ground |
-| **3. The guide** | Card, highlight, steps 1–4, "I'm lost" | Do steps 1–4 on the grid |
-| **4. The rest of the path** | Steps 5–10, the two tips, the last card, replay | Do the whole path with a fresh account |
-| **5. The offer** | First-login and sign-up detection, the offer, the queue for other notices | Create an account from the login screen and log in |
+| **1. Simple view** (built) | State file, simple bars, main menu, right-click *More*, Preferences short list and switch, windows at start, payments, the question at the first logins | Switch both ways with your own customized bars: they come back identical. Right-click an object, yourself, a stranger, the ground. Pay someone L$ 1. Log in with an account this viewer has never seen |
+| **2. The guide** (later) | Card, highlight, steps 1–4, "I'm lost" | Do steps 1–4 on the grid |
+| **3. The rest of the path** (later) | Steps 5–10, the two tips, the last card, replay | Do the whole path with a fresh account |
+
+The human chose this order: Simple view matters more than the guide, so it
+comes alone, whole, with its switch.
 
 **Tests that keep it honest**
 
@@ -446,17 +469,20 @@ the merge.
   lock, for each built-in interface and for a customized one.
 - `simple.json` reads with `profile::read` and gains no button from the
   migrations.
-- The guide's progress: done, skip, back, pause, replay, events out of order.
+- Every row of the full right-click menu is still in the simple one, once.
 - A broken or missing state file leads to the full viewer.
+- Every payment asks, except up to the resident's limit; "Don't ask again" is
+  kept only with a payment that is made.
+- Later, the guide's progress: done, skip, back, pause, replay, events out of
+  order.
 
-**Demo**: `AURORA_DEMO_NEW_USER=offer|simple|guide|guide:<step>|done|full`,
-described in `docs/TESTING.md`. It combines with the existing
-`AURORA_DEMO_INVENTORY=new-account`, `AURORA_DEMO_AVATAR_WELCOME` and
-`AURORA_DEMO_DESTINATIONS`.
+**Demo**: `AURORA_DEMO_SIMPLE_VIEW=1|offer|full`, described in
+`docs/TESTING.md`.
 
 **The test that matters most**: three to five people who have never used
 Second Life, one hour each, watched in silence. Note where they stop. Do it
-after PR 4 and change the steps before PR 5 turns the offer on.
+once with Simple view alone, before the guide is written: what they stumble on
+is what the guide has to teach.
 
 ## 10. Not in this plan
 
@@ -468,21 +494,21 @@ after PR 4 and change the steps before PR 5 turns the offer on.
 - A "medium" view between the two. *More*, search and *Show all settings*
   already cover the middle.
 
-## 11. Decisions for you
+## 11. Decisions
 
-| # | Question | Recommendation |
+Asked in the first version of this plan, answered by the human on 2026-12-24.
+
+| # | Question | Answer |
 |---|---|---|
-| 1 | **Names**: *Simple view* and *First steps*? | Yes. They describe the thing, not the person |
-| 2 | **Who is offered it**: only accounts that never logged in or were created here, or also accounts under 30 days old? | Only the first two. Everyone else has it in Help |
-| 3 | **Letter keys**: keep W A S D walking (typing without Enter moves the avatar), or in the simple view let letters start chat and walk with the arrows only? | Keep W A S D: people know it from games, and step 3 teaches Enter. Ask the watched testers |
-| 4 | **Payments**: in the simple view, ask before every payment instead of above L$ 200? | Yes. It costs one click and catches the classic newcomer mistake |
-| 5 | **Start with PR 1 alone**, and decide on the guide after trying it? | Yes. PR 1 is useful by itself and small to throw away |
+| 1 | **Names**: *Simple view* and *First steps*? | Both are fine |
+| 2 | **Who is asked**? | Ask during the first couple of times someone uses the viewer whether they want Simple view; anyone can turn it on or off in Preferences at any time (section 7) |
+| 3 | **Letter keys**: W A S D keeps walking? | Yes, by default |
+| 4 | **Payments**: confirm every payment in Simple view? | Yes, with an option not to ask again under a limit the resident can set, around L$ 250 by default (section 4.6) |
+| 5 | **Order**? | Simple view and its switch alone first, without the First steps guide |
 
-## 12. Proposed row for FEATURES.md
+## 12. FEATURES.md
 
-Not added yet: this plan makes no other change.
-
-> | 6.4 | New user mode | **New**, asked by you; not in Folderstorm (C++). *Simple view*: fewer buttons, menus and settings, one button to the full viewer and back. *First steps*: a card that teaches ten basics one at a time. Offered once, at an account's first login. | Presets of the bars, Avatar Welcome Pack, Destination Guide, key hints in Help; no tutorial | – | P2 | ⬜ [plans/new-user-mode.md](plans/new-user-mode.md) |
+Row 6.4 follows this plan: Simple view now, First steps later.
 
 ## 13. What this rests on
 
@@ -498,5 +524,13 @@ resident was watched or asked. Second Life's own wiki could not be read for
 comparison (it now turns anonymous readers away). The watched sessions of
 section 9 are there to correct this.
 
-**Not done**: no build, no test, no demo run, no login. The drawing of
-section 5.1 is a sketch, not a screenshot.
+**Tested, for Simple view**: the tests of section 9, and the offline demo on a
+software graphics driver (the bars at 1600 and 1280 pixels, in English and
+French; the main menu and its search; the right click on an object and on
+somebody, as a list and as a pie; Preferences; a payment's confirmation; the
+question; the way back to the full viewer).
+
+**Not tested**: nothing was tried on the grid. A real login, logout, payment
+and two accounts on one PC are the human's to validate.
+
+The drawing of section 5.1 is a sketch, not a screenshot.

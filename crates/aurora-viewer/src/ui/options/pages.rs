@@ -16,6 +16,7 @@ pub mod folderstorm_backup; // Folderstorm: the account's setup backup
 pub mod folderstorm_characters; // Folderstorm: other Folderstorm2 windows
 pub mod folderstorm_chat_upload; // Folderstorm: chat image upload
 pub mod folderstorm_search; // Folderstorm: settings search keywords
+pub mod folderstorm_simple_view; // Folderstorm: Simple view
 pub mod folderstorm_viewport; // Folderstorm: world viewport
 pub mod folderstorm_workspaces; // Folderstorm: layouts and workspaces
 pub mod fun;
