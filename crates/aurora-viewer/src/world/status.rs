@@ -212,7 +212,6 @@ impl Invisible {
 
     fn save(&mut self) {
         self.confirmed_unsaved = None;
-        self.take_in_held();
         let Some(path) = &self.path else {
             return;
         };
@@ -226,22 +225,22 @@ impl Invisible {
         crate::folderstorm::small_files::save(path, INVISIBLE_NAME, aurora_llsd::to_xml(&state));
     }
 
-    /// Folderstorm: the file could not be read at login and is read now,
-    /// before a save replaces it: the friends it lists were hidden by us and
-    /// still are, so they join this session's. Without it they would stay
-    /// hidden for good.
-    fn take_in_held(&mut self) {
-        let Some(path) = self.path.clone().filter(|p| crate::folderstorm::small_files::held(p)) else {
-            return;
+    /// Folderstorm: retry a refused login read before taking any rights.
+    /// Keep friends hidden by a previous session on our restore list too.
+    fn include_held(&self, friends: &mut Vec<Uuid>) -> bool {
+        let Some(path) = self.path.as_ref().filter(|p| crate::folderstorm::small_files::held(p)) else {
+            return true;
         };
-        let before = Invisible::load(path);
-        let hidden = before.restore.into_iter().chain(before.give_back);
-        let list = if self.on { &mut self.restore } else { &mut self.give_back };
-        for id in hidden {
-            if !list.contains(&id) {
-                list.push(id);
+        let before = Invisible::load(path.clone());
+        if crate::folderstorm::small_files::held(path) {
+            return false;
+        }
+        for id in before.restore.into_iter().chain(before.give_back) {
+            if !friends.contains(&id) {
+                friends.push(id);
             }
         }
+        true
     }
 }
 
@@ -531,7 +530,13 @@ impl World {
             return;
         }
         let friends: Vec<Uuid> = if on {
-            self.social.friends.iter().filter(|f| sees_us(f)).map(|f| f.id).collect()
+            let mut friends = self.social.friends.iter().filter(|f| sees_us(f)).map(|f| f.id).collect();
+            // Folderstorm: while the file is held, saves cannot record whom to restore.
+            if !self.status.invisible.include_held(&mut friends) {
+                self.system_message(aurora_i18n::tr!("fs-invisible-unavailable"));
+                return;
+            }
+            friends
         } else {
             std::mem::take(&mut self.status.invisible.restore)
         };
@@ -1023,6 +1028,33 @@ mod tests {
         let mut kept = Invisible::load(path).restore;
         kept.sort();
         assert_eq!(kept, vec![id(1), id(2), id(3)]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Folderstorm: even if the file stays locked through logout, no new
+    /// rights have been taken that the next login cannot restore.
+    #[test]
+    fn invisible_waits_for_the_restore_list_before_changing_rights() {
+        let (mut world, dir) = invisible_world(vec![friend(1, 0), friend(2, 7)]);
+        let path = dir.join(INVISIBLE_FILE);
+        std::fs::create_dir_all(&path).unwrap();
+        world.status.invisible = Invisible::load(path.clone());
+        world.set_invisible(true);
+        assert!(!world.status.invisible.on);
+        assert_eq!(given(&world, Uuid::from_u128(2)), 7);
+        assert!(on_the_wire(&mut world, Instant::now()).is_empty());
+        world.status.save_confirmed(Instant::now(), true);
+        drop(world);
+
+        std::fs::remove_dir(&path).unwrap();
+        let original = llsd_map! {
+            "invisible" => true,
+            "restore" => vec![Llsd::from(Uuid::from_u128(1))],
+        };
+        std::fs::write(&path, aurora_llsd::to_xml(&original)).unwrap();
+        let reopened = Invisible::load(path);
+        assert!(reopened.on);
+        assert_eq!(reopened.restore, vec![Uuid::from_u128(1)]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

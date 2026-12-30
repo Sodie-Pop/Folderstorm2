@@ -13620,6 +13620,7 @@ people-blocked-sounds = Sounds
 people-blocked-block = Block
 ui-bars-invisible = Invisible
 ui-bars-invisible-tip = Your friends do not see that you are online.
+fs-invisible-unavailable = Could not turn on Invisible because the saved list of friends to restore is unreadable. Try again later.
 world-status-invisible-on = { $count ->
     [0] Invisible: no friend could see your online status.
     [one] Invisible: your online status is hidden from { $count } friend. The servers can take a while to apply it.

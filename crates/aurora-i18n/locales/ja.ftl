@@ -13183,6 +13183,7 @@ people-blocked-sounds = サウンド
 people-blocked-block = ブロック
 ui-bars-invisible = 非表示
 ui-bars-invisible-tip = フレンドにはあなたがオンラインであることが見えません。
+fs-invisible-unavailable = オンライン状況の表示を元に戻すフレンドの一覧を読み込めないため、非表示にできませんでした。しばらくしてからもう一度お試しください。
 world-status-invisible-on = { $count ->
     [0] 非表示：オンライン状況を見られるフレンドはいませんでした。
     [one] 非表示：{ $count }人のフレンドからオンライン状況を隠しています。サーバーへの反映には時間がかかる場合があります。

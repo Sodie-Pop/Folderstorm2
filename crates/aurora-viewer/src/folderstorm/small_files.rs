@@ -26,12 +26,22 @@ static OWED: crate::save_retry::OwedFiles = crate::save_retry::OwedFiles::new("f
 /// The files that are there and could not be read: not replaced.
 static HELD: parking_lot::Mutex<BTreeSet<PathBuf>> = parking_lot::Mutex::new(BTreeSet::new());
 
+fn pending(path: &Path) -> Option<Vec<u8>> {
+    crate::saves::wait_for(path, crate::saves::BEFORE_READ);
+    OWED.owed(path)
+}
+
+/// A backup gets the latest bytes without changing the owner's read hold.
+/// A successful backup does not mean the owner has loaded that file yet.
+pub fn snapshot(path: &Path) -> Option<Vec<u8>> {
+    pending(path).or_else(|| std::fs::read(path).ok())
+}
+
 /// The bytes of the file at `path`, after its saves under way: those still
 /// owed, else the file's. None when there is none, or when it is refused:
 /// it is then [`held`]. `what` names the file in the log.
 pub fn read(path: &Path, what: &str) -> Option<Vec<u8>> {
-    crate::saves::wait_for(path, crate::saves::BEFORE_READ);
-    if let Some(bytes) = OWED.owed(path) {
+    if let Some(bytes) = pending(path) {
         return Some(bytes);
     }
     // (a file refused the last time is not waited for again)
@@ -168,6 +178,7 @@ mod tests {
         std::fs::write(&account, b"in the way").unwrap();
         let path = account.join("list.json");
         save(&path, "test", b"[7]".to_vec());
+        assert_eq!(snapshot(&path), Some(b"[7]".to_vec()), "a backup includes the refused save");
         assert_eq!(json::<Vec<u32>>(&path, "test"), Some(vec![7]), "kept in memory");
         std::fs::remove_file(&account).unwrap();
         retry_now();
@@ -180,11 +191,15 @@ mod tests {
         let dir = temp();
         let path = dir.path().join("list.json");
         std::fs::create_dir(&path).unwrap();
+        assert_eq!(snapshot(&path), None);
+        assert!(!held(&path));
         assert_eq!(read(&path, "test"), None);
         assert!(held(&path));
         // readable again, with what was there before the session
         std::fs::remove_dir(&path).unwrap();
         std::fs::write(&path, b"[1,2,3]").unwrap();
+        assert_eq!(snapshot(&path), Some(b"[1,2,3]".to_vec()));
+        assert!(held(&path), "a backup cannot release the owner's hold");
         save(&path, "test", b"[9]".to_vec());
         assert!(crate::saves::wait_for(&path, crate::saves::BEFORE_READ));
         write(&path, "test", b"[9]".to_vec());

@@ -13640,6 +13640,7 @@ people-blocked-sounds = Sons
 people-blocked-block = Bloquer
 ui-bars-invisible = Invisible
 ui-bars-invisible-tip = Vos amis ne voient pas que vous êtes en ligne.
+fs-invisible-unavailable = Impossible de passer au statut invisible. La liste des amis à qui rendre le droit de vous voir en ligne est illisible. Réessayez plus tard.
 world-status-invisible-on = { $count ->
     [0] Statut invisible : aucun ami ne voyait votre statut en ligne.
     [one] Statut invisible : votre statut en ligne est masqué pour { $count } ami. Les serveurs peuvent mettre un moment à l'appliquer.
