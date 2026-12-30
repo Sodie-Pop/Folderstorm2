@@ -22,6 +22,5 @@ pub mod pick_picture;
 pub mod raster;
 pub mod rez_overrides;
 pub mod settings_lists;
-pub mod small_files;
 pub mod viewport;
 pub mod workspaces;

@@ -11,6 +11,12 @@
 //   newview/llviewercontrol.cpp, newview/llviewermessage.cpp
 //     Copyright (C) 2010-2026, Linden Research, Inc.
 //     originally LGPL 2.1 only
+//     with changes by Arrehn Oberlander (FS:AO, quit or sit when away,
+//     invisible status), Ansariel Hiller (FS:Ansariel, sit on away fix,
+//     global online status, one auto reply per conversation), PanteraPolnocy
+//     (FS:PP, teleport and friendship requests refused, away autoresponse,
+//     friends' offers kept, ad-hoc chats ignored) and Tonya Souther (FS:TS,
+//     separate autoresponses)
 //   newview/rlvhandler.cpp
 //     Copyright (c) 2009-2018, Kitty Barnett
 //     originally LGPL 2.1
@@ -182,10 +188,7 @@ impl Invisible {
     /// dropped as soon as one of them saw us online, which left all the
     /// others hidden under "Available".)
     pub fn load(path: PathBuf) -> Invisible {
-        // Folderstorm: `small_files`, off the frame thread
-        let saved = crate::folderstorm::small_files::read(&path)
-            .ok()
-            .and_then(|b| aurora_llsd::from_xml(&b).ok());
+        let saved = std::fs::read(&path).ok().and_then(|b| aurora_llsd::from_xml(&b).ok());
         let ids = |key: &str| -> Vec<Uuid> {
             saved
                 .as_ref()
@@ -215,7 +218,12 @@ impl Invisible {
             "restore" => list(&self.restore),
             "give_back" => list(&self.give_back),
         };
-        crate::folderstorm::small_files::save(path, aurora_llsd::to_xml(&state), "invisible status"); // Folderstorm
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Err(e) = std::fs::write(path, aurora_llsd::to_xml(&state)) {
+            log::warn!("invisible status not saved ({e}): {}", path.display());
+        }
     }
 }
 

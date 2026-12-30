@@ -6,6 +6,7 @@
 //   newview/fsgrouptitleregionmgr.cpp, newview/fsgrouptitleregionmgr.h
 //     Copyright (C) 2026, The Phoenix Firestorm Project, Inc.
 //     originally LGPL 2.1 only
+//     with changes by PanteraPolnocy (FS:PP, region-based group titles)
 //   newview/rlvactions.cpp, newview/rlvactions.h
 //     Copyright (c) 2009-2020, Kitty Barnett
 //     originally LGPL 2.1
@@ -319,8 +320,7 @@ pub struct RegionTitles {
 impl RegionTitles {
     /// loadFromDisk; a file that cannot be read starts empty.
     pub fn load(path: PathBuf) -> Self {
-        // Folderstorm: `small_files`, off the frame thread
-        let saved = match crate::folderstorm::small_files::read(&path) {
+        let saved = match std::fs::read(&path) {
             Ok(bytes) => serde_json::from_slice::<Saved>(&bytes).unwrap_or_else(|e| {
                 log::warn!("region group titles unreadable ({e}): {}", path.display());
                 Saved::default()
@@ -353,8 +353,15 @@ impl RegionTitles {
         let Some(path) = &self.path else {
             return;
         };
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
         match serde_json::to_vec_pretty(&self.saved) {
-            Ok(bytes) => crate::folderstorm::small_files::save(path, bytes, "region group titles"), // Folderstorm
+            Ok(bytes) => {
+                if let Err(e) = std::fs::write(path, bytes) {
+                    log::warn!("region group titles not saved ({e}): {}", path.display());
+                }
+            }
             Err(e) => log::warn!("region group titles not encoded: {e}"),
         }
     }

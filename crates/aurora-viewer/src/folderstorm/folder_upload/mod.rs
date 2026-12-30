@@ -317,7 +317,7 @@ pub fn rows(imports: &crate::imports::Imports) -> Vec<Row> {
 pub fn snapshot(imports: &crate::imports::Imports, agent: Uuid) -> Snapshot {
     Snapshot {
         agent,
-        open: imports.any_window_open(),
+        open: imports.open,
         loading: imports.pending_files.is_some(),
         busy: imports.busy(),
         rows: rows(imports),

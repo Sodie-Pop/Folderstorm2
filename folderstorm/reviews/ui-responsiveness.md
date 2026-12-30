@@ -95,12 +95,12 @@ would need a deep change of Aurora's code.
 | 10 | Fixed | Every item hashed at each poll: 9 / 44 / 161 ms | Only the items that changed | |
 | 11 | In part | Participants panel: 0.6 / 2.7 ms for 200 / 500 people | 0.2 / 0.5 ms | The friends lists: 1 ms at 500 friends; sorting them without copies gained nothing and was taken out |
 | 12 | In part | One scan per frame while the inventory loads | Twice a second: map, places, region restart, AO picker, Director, gesture boards, desktop icons, alert sounds | The texture picker, material editor, texture view, gesture editor and "Move to" decide what may be used from the exact inventory; the Gestures window reads its rows straight from it |
-| 13 | Fixed | Five files written on the interface's thread | A save thread, and a new file that replaces the old one | |
+| 13 | Separate persistence change (#149) | Five files written on the interface's thread | A save thread, and a new file that replaces the old one | |
 | 14 | In part | Lists built at every frame | The RLVa and parcel lists only while the window is open | The rest is a few small copies |
 | 15 | In part | 1,000 log rows laid out | The omnifilter's log lays out the rows in sight | `draw_ui`, the synchronisation dot, the skin's dates and the Marketplace filter: small, never measured. The 4 / 5 clamp changes nothing today |
 
 New code is in modules of its own: `folderstorm/kept.rs`, `settings_lists.rs`,
-`cards_in_sight.rs`, `small_files.rs` and `raster.rs`,
+`cards_in_sight.rs` and `raster.rs`,
 `folderstorm_characters/host/ui/canvas.rs`, `app/folderstorm_autosave.rs`,
 `ui/appearance/add_found.rs` and `ui/inventory/view/follow.rs`. What Aurora's
 files gained is marked `// Folderstorm:`.
