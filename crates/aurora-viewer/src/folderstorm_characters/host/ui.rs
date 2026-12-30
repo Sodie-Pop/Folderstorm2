@@ -94,6 +94,8 @@ pub fn run(mut host: Host) -> anyhow::Result<()> {
     if app.host.unsaved.is_some() {
         app.host.save();
     }
+    crate::folderstorm::small_files::save_before_exit();
+    crate::tolerant::save_before_exit();
     if let Some(error) = app.error {
         anyhow::bail!(error);
     }
@@ -454,7 +456,7 @@ impl Window_ {
         // (checkpoint 10: the stage's and the alert's boxes are in the
         // settings' window)
         self.quick_strip(ui, &p, acts);
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt("folderstorm-host-characters")
             .auto_shrink([false, true])
             .max_height((ui.available_height() - 150.0).max(120.0))

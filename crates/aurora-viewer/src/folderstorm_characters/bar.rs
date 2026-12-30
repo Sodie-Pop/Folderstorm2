@@ -802,7 +802,7 @@ fn show_row(ui: &mut egui::Ui, p: &Palette, state: &State, home: Home, memory: &
     // (the wheel moves a row that only scrolls sideways)
     ui.style_mut().always_scroll_the_only_direction = true;
     let scrolled = |salt: &'static str| {
-        egui::ScrollArea::horizontal()
+        crate::ui::scroll_area::ScrollArea::horizontal()
             .id_salt(salt)
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .auto_shrink([false, false])

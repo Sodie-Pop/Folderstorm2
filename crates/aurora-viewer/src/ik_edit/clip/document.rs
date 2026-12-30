@@ -744,7 +744,9 @@ impl Document {
         let d = self.meta.duration;
         let frame = 1.0 / self.fps as f32;
         self.meta.loop_in = self.meta.loop_in.clamp(0.0, (d - frame).max(0.0));
-        self.meta.loop_out = self.meta.loop_out.clamp(self.meta.loop_in + frame, d);
+        // Folderstorm: the sum can round to just past `d`, and clamp panics on min > max
+        let earliest = (self.meta.loop_in + frame).min(d);
+        self.meta.loop_out = self.meta.loop_out.clamp(earliest, d);
         let max_ease = if self.meta.looping { f32::MAX } else { d };
         self.meta.ease_in = self.meta.ease_in.clamp(0.0, max_ease);
         self.meta.ease_out = self.meta.ease_out.clamp(0.0, max_ease);

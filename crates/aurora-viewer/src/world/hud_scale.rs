@@ -132,26 +132,9 @@ impl HudScales {
         s.object_identity.is_none() && request_due(&mut s.requested_item, now)
     }
     pub fn load(path: PathBuf) -> Self {
-        let profiles: Vec<Profile> = match std::fs::read(&path) {
-            Ok(bytes) => match crate::tolerant::from_slice::<Vec<Profile>>(&bytes, "hud_scales.json") {
-                Some(read) => {
-                    if read.repaired() {
-                        // rewritten without the sizes this build cannot read
-                        crate::tolerant::backup(&path);
-                    }
-                    read.value
-                }
-                None => {
-                    crate::tolerant::backup(&path);
-                    Vec::new()
-                }
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(e) => {
-                log::warn!("cannot read HUD scales: {e}");
-                Vec::new()
-            }
-        };
+        // (a copy is kept of a file with sizes this build cannot read)
+        // Folderstorm: an unreadable file is kept, not replaced (folderstorm/small_files.rs)
+        let profiles: Vec<Profile> = crate::folderstorm::small_files::json(&path, "hud_scales.json").unwrap_or_default();
         let profiles = profiles
             .into_iter()
             .filter(|p| p.scale.is_finite())
@@ -170,17 +153,10 @@ impl HudScales {
                 while let Ok(newer) = rx.try_recv() {
                     profiles = newer;
                 }
-                let save = || -> Result<(), Box<dyn std::error::Error>> {
-                    if let Some(parent) = path.parent() {
-                        std::fs::create_dir_all(parent)?;
-                    }
-                    let tmp = path.with_extension("json.tmp");
-                    std::fs::write(&tmp, serde_json::to_vec_pretty(&profiles)?)?;
-                    std::fs::rename(tmp, &path)?;
-                    Ok(())
-                };
-                if let Err(e) = save() {
-                    log::warn!("cannot save HUD scales: {e}");
+                // Folderstorm: replaced at once, a refused write tried again (folderstorm/small_files.rs)
+                match serde_json::to_vec_pretty(&profiles) {
+                    Ok(bytes) => crate::folderstorm::small_files::write(&path, "HUD scales", bytes),
+                    Err(e) => log::warn!("cannot save HUD scales: {e}"),
                 }
             }
         });
