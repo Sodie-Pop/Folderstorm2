@@ -349,7 +349,7 @@ impl Window_ {
             *from = 1;
         }
         if !self.comfort.profiles.is_empty() {
-            egui::ScrollArea::vertical()
+            crate::ui::scroll_area::ScrollArea::vertical()
                 .id_salt("folderstorm-host-new-profile-from")
                 .auto_shrink([false, true])
                 .max_height((ui.available_height() - 110.0).max(60.0))
