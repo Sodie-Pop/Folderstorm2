@@ -128,9 +128,9 @@ pub(super) fn show(
         offline_ids(world, conversation, &pending).iter().map(member).collect()
     };
     for list in [&mut moderators, &mut participants, &mut invited, &mut offline] {
-        list.sort_by_key(|m| crate::natural_order::key(&m.name));
+        list.sort_by_cached_key(|m| crate::natural_order::key(&m.name)); // Folderstorm: one key each
     }
-    egui::ScrollArea::vertical()
+    crate::ui::scroll_area::ScrollArea::vertical()
         .id_salt(("members", conversation))
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -215,8 +215,13 @@ fn row(
     moderator: bool,
     conversation: Uuid,
 ) {
-    st.wanted_pics.insert(m.id);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_H), egui::Sense::hover());
+    // Folderstorm: out of sight, nothing to lay out, and no picture to load
+    // (as the rows of the People window)
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    st.wanted_pics.insert(m.id);
     if m.id == crate::demo::DEMO_NOVA {
         super::moderation::demo_mark(ui.ctx(), super::moderation::DemoMark::Row, rect);
     }

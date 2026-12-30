@@ -1216,7 +1216,7 @@ fn room_menu(
         let refused = no_room(desktop, &room.grid, &taken);
         let add = menu::submenu_heading(ui, p, ICON_ADD, tr!("fs-desktop-add-command"), refused.is_none(), |ui| {
             let height = (ui.ctx().content_rect().height() * 0.6).max(160.0);
-            egui::ScrollArea::vertical().max_height(height).show(ui, |ui| {
+            crate::ui::scroll_area::ScrollArea::vertical().max_height(height).show(ui, |ui| {
                 for (command, label, icon, refused) in targets::addable() {
                     let why = refused.map_or("", |why| why.text());
                     if menu::item_tip(ui, p, icon, label, refused.is_none(), why) {

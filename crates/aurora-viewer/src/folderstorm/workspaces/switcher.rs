@@ -795,7 +795,7 @@ fn body(ui: &mut egui::Ui, p: &Palette, shown: &Shown, st: &mut State, out: &mut
         ui.vertical(|ui| {
             ui.set_width(LIST_W);
             ui.spacing_mut().item_spacing.y = 3.0;
-            egui::ScrollArea::vertical()
+            crate::ui::scroll_area::ScrollArea::vertical()
                 .id_salt("fs-switcher-list")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
@@ -853,7 +853,7 @@ fn body(ui: &mut egui::Ui, p: &Palette, shown: &Shown, st: &mut State, out: &mut
             ui.spacing_mut().item_spacing.y = 4.0;
             // (scrolled when the window is made small: its last lines say
             // what will not be as saved)
-            egui::ScrollArea::vertical()
+            crate::ui::scroll_area::ScrollArea::vertical()
                 .id_salt("fs-switcher-side")
                 .auto_shrink([false, false])
                 .show(ui, |ui| side(ui, p, shown, selected));

@@ -462,8 +462,9 @@ fn add(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts, v
     let Some(board_id) = account.current_id() else {
         return false;
     };
-    if picker.generation != Some(facts.inv.generation) {
-        picker.generation = Some(facts.inv.generation);
+    let generation = crate::folderstorm::kept::list_generation(ctx, facts.inv.generation);
+    if picker.generation != Some(generation) {
+        picker.generation = Some(generation);
         picker.rows = catalogue(facts.inv);
         picker.chosen.retain(|id| facts.inv.items.contains_key(id));
     }
@@ -502,7 +503,7 @@ fn add(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts, v
             })
             .collect();
         let row_height = 22.0;
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .max_height(260.0)
             .auto_shrink([false, false])
             .show_rows(ui, row_height, rows.len(), |ui, range| {
