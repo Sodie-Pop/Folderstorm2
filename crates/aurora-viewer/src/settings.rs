@@ -3030,11 +3030,11 @@ impl Default for Settings {
             // Folderstorm: gesture boards
             folderstorm_gesture_boards: Default::default(),
             folderstorm_left_in_world: Default::default(), // Folderstorm: no-copy items left in-world
-            folderstorm_reminders: Default::default(), // Folderstorm: event reminders
-            folderstorm_desktop: Default::default(),  // Folderstorm: the margins' desktop
-            folderstorm_jump_box: Default::default(), // Folderstorm: the jump box
-            folderstorm_backup: Default::default(),   // Folderstorm: automatic backups
-            folderstorm_tour: Default::default(),    // Folderstorm: the cards seen
+            folderstorm_reminders: Default::default(),     // Folderstorm: event reminders
+            folderstorm_desktop: Default::default(),       // Folderstorm: the margins' desktop
+            folderstorm_jump_box: Default::default(),      // Folderstorm: the jump box
+            folderstorm_backup: Default::default(),        // Folderstorm: automatic backups
+            folderstorm_tour: Default::default(),          // Folderstorm: the cards seen
             crosshair: Default::default(),
             pointer: Default::default(),
             joystick: Default::default(),
