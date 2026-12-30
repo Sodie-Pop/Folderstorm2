@@ -6,6 +6,7 @@
 //! A file that cannot be read is the full viewer: nobody is left between
 //! the two views.
 
+use crate::atomic_file::Published;
 use crate::settings::{ChatThumbnails, interface_account::Account as Interface};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -79,22 +80,33 @@ impl Saved {
 /// interface is first written: an account with neither file is new to this
 /// viewer. A save still under way (a logout followed at once by a login) is
 /// waited for, as for the other files read back (saves.rs).
-pub fn open(dir: &Path) -> Saved {
+/// None holds writes for this login. The original may be the only copy of
+/// the full bars, so even a partially understood toolbar must stay intact.
+pub fn open(dir: &Path) -> Option<Saved> {
     let path = dir.join(FILE);
     let interface = dir.join(crate::settings::interface_account::FILE);
-    crate::saves::wait_for(&path, crate::saves::BEFORE_READ);
-    crate::saves::wait_for(&interface, crate::saves::BEFORE_READ);
-    match std::fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-            log::warn!("simple view: {} cannot be read ({e}), the full viewer is used", path.display());
-            Saved::default()
-        }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !interface.exists() => Saved::first_use(),
-        Err(e) => {
-            if e.kind() != std::io::ErrorKind::NotFound {
-                log::warn!("simple view: {} cannot be read ({e}), the full viewer is used", path.display());
+    if !crate::saves::wait_for(&path, crate::saves::BEFORE_READ) || !crate::saves::wait_for(&interface, crate::saves::BEFORE_READ) {
+        return None;
+    }
+    match crate::atomic_file::read_published(&path) {
+        Published::Absent if !interface.exists() => Some(Saved::first_use()),
+        Published::Absent => Some(Saved::default()),
+        Published::Refused(e) => {
+            log::warn!("simple view: {} cannot be read ({e}), left unchanged", path.display());
+            None
+        }
+        Published::Bytes(bytes) => {
+            // Serde can also decode a struct from an array of fields. Only
+            // an object is a valid state file, including for an empty state.
+            let saved = serde_json::from_slice::<serde_json::Value>(&bytes)
+                .ok()
+                .filter(serde_json::Value::is_object)
+                .and_then(|value| serde_json::from_value(value).ok());
+            if saved.is_none() {
+                log::warn!("simple view: {} is damaged or from a newer viewer, left unchanged", path.display());
+                crate::tolerant::backup(&path);
             }
-            Saved::default()
+            saved
         }
     }
 }

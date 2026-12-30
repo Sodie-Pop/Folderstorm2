@@ -33,6 +33,7 @@ fn show(ctx: &egui::Context, simple: bool, pay_limit: Option<i32>) {
         ctx,
         Shown {
             account: true,
+            unavailable: false,
             simple,
             pay_limit,
         },
@@ -224,24 +225,24 @@ fn a_session_that_ends_leaves_the_full_bars_to_the_other_accounts() {
 #[test]
 fn only_an_account_new_to_this_viewer_is_asked_and_twice_at_most() {
     let new = scratch();
-    let mut saved = store::open(&new);
+    let mut saved = store::open(&new).unwrap();
     assert_eq!(saved, Saved::first_use());
     assert_eq!(saved.offers, OFFERS);
     // put off at the first login, the second one asks again, not the third
     saved.offers -= 1;
     store::save(new.join(FILE), &saved);
     flush();
-    assert_eq!(store::open(&new).offers, 1);
+    assert_eq!(store::open(&new).unwrap().offers, 1);
     // an answer ends it
     saved.chosen(false);
     store::save(new.join(FILE), &saved);
     flush();
-    assert_eq!(store::open(&new).offers, 0);
+    assert_eq!(store::open(&new).unwrap().offers, 0);
 
     // an account that already had its interface here
     let old = scratch();
     std::fs::write(old.join(crate::settings::interface_account::FILE), b"{}").unwrap();
-    assert_eq!(store::open(&old), Saved::default());
+    assert_eq!(store::open(&old), Some(Saved::default()));
 }
 
 #[test]
@@ -249,11 +250,31 @@ fn a_file_that_cannot_be_read_is_the_full_viewer() {
     for broken in ["", "{", "[]", r#"{"simple":true,"kept":{"interface":{"toolbar":7}}}"#] {
         let dir = scratch();
         std::fs::write(dir.join(FILE), broken).unwrap();
-        assert_eq!(store::open(&dir), Saved::default(), "{broken}");
+        assert_eq!(store::open(&dir), None, "{broken}");
+        assert_eq!(
+            std::fs::read(crate::tolerant::backup_path(&dir.join(FILE))).unwrap(),
+            broken.as_bytes()
+        );
     }
     // a limit that would mean something else than an amount is none
     let saved: Saved = serde_json::from_str(r#"{"simple":true,"pay_limit":-5,"later":1}"#).unwrap();
     assert!(saved.simple && saved.pay_limit.is_none());
+}
+
+#[test]
+fn an_unknown_toolbar_mode_preserves_the_original_and_a_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(FILE);
+    let mut settings = with(Preset::Legacy);
+    let mut saved = Saved::default();
+    bars::enter(&mut settings, &mut saved, Windows::default());
+    let mut newer = serde_json::to_value(&saved).unwrap();
+    newer["kept"]["interface"]["toolbar"]["top_style"]["mode"] = "future_mode".into();
+    let bytes = serde_json::to_vec_pretty(&newer).unwrap();
+    std::fs::write(&path, &bytes).unwrap();
+    assert_eq!(store::open(dir.path()), None);
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    assert_eq!(std::fs::read(crate::tolerant::backup_path(&path)).unwrap(), bytes);
 }
 
 #[test]
@@ -275,7 +296,7 @@ fn what_is_kept_is_written_and_read_back() {
     };
     store::save(dir.join(FILE), &saved);
     flush();
-    assert_eq!(store::open(&dir), saved);
+    assert_eq!(store::open(&dir), Some(saved));
 }
 
 fn catalogue(ctx: &egui::Context) -> std::sync::Arc<commands::Catalogue> {

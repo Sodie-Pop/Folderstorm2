@@ -2697,6 +2697,7 @@ fs-simple-view-help = N’affiche que ce qu’il faut pour débuter : moins de b
 fs-simple-view-full = Viewer complet
 fs-simple-view-more = Plus
 fs-simple-view-all-settings = Afficher tous les réglages
+fs-simple-view-unavailable = La vue simple est indisponible car la barre d’outils enregistrée est illisible. Une nouvelle tentative aura lieu à votre prochaine connexion.
 fs-simple-view-log-in = Connectez-vous pour choisir : chaque compte a sa propre vue.
 fs-simple-view-left = Voici le viewer complet. { $help } › { $simple } vous ramène en arrière.
 fs-simple-view-offer-title = Voulez-vous la vue simple ?

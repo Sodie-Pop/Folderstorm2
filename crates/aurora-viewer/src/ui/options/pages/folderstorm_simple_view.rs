@@ -14,7 +14,9 @@ pub(super) fn group(cx: &mut Cx) {
     let p = cx.p;
     let shown = simple_view::shown(cx.ui.ctx());
     cx.group(tr!("fs-simple-view"), |cx| {
-        if !shown.account {
+        if shown.unavailable {
+            cx.note(tr!("fs-simple-view-unavailable"));
+        } else if !shown.account {
             cx.note(tr!("fs-simple-view-log-in"));
         }
         cx.greyed(!shown.account);

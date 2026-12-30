@@ -32,8 +32,10 @@ mod tests;
 /// What the interface knows of the view of the account logged in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
-    /// An account is logged in: the view is each account's own.
+    /// A session is available to accept changes to the account's view.
     pub account: bool,
+    /// The account's file could not be read this login.
+    pub unavailable: bool,
     /// Simple view is on.
     pub simple: bool,
     /// Payments up to this many L$ leave without a question in Simple view;

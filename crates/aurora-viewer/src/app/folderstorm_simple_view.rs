@@ -11,13 +11,13 @@ use crate::folderstorm::simple_view::{
     self as view, Request, Shown, bars, offer,
     store::{self, Saved, Windows},
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 /// The account logged in.
 #[derive(Clone, Default)]
 struct Session {
-    /// Its file; none in the demo, which writes nothing.
+    /// Its file. The demo writes nothing.
     path: Option<PathBuf>,
     saved: Saved,
     /// This login may still ask which view is wanted.
@@ -31,6 +31,24 @@ struct Session {
 }
 
 impl Session {
+    /// None means the state cannot safely be replaced this login. When the
+    /// account still has Simple bars, detach them before the temporary full
+    /// viewer fallback so the next settings save keeps interface.json intact.
+    fn open(dir: &Path, settings: &mut crate::settings::Settings) -> Option<Self> {
+        let Some(saved) = store::open(dir) else {
+            if bars::in_place(settings) {
+                settings.release_interface_account();
+            }
+            return None;
+        };
+        Some(Self {
+            path: Some(dir.join(store::FILE)),
+            ask: saved.offers > 0,
+            saved,
+            ..Default::default()
+        })
+    }
+
     fn save(&mut self) {
         self.dirty = false;
         if let Some(path) = &self.path {
@@ -41,6 +59,7 @@ impl Session {
     fn shown(&self) -> Shown {
         Shown {
             account: true,
+            unavailable: false,
             simple: self.saved.simple,
             pay_limit: self.saved.pay_limit,
         }
@@ -68,14 +87,27 @@ impl App {
     /// At login, right after the account's own bars are in place and before
     /// they are first saved.
     pub(super) fn folderstorm_simple_view_login(&mut self, agent: Uuid) {
-        let mut session = Session::default();
-        if !self.demo {
-            let dir = crate::settings::account_dir(&agent);
-            session.saved = store::open(&dir);
-            session.path = Some(dir.join(store::FILE));
-            session.ask = session.saved.offers > 0;
-        }
         let layout = self.simple_view_layout();
+        let mut session = if self.demo {
+            Session::default()
+        } else {
+            let dir = crate::settings::account_dir(&agent);
+            let Some(session) = Session::open(&dir, &mut self.settings) else {
+                if bars::at_login(&mut self.settings, &mut Saved::default(), &layout) {
+                    self.toolbar_ui.profile_applied(&self.egui_ctx);
+                }
+                view::publish(
+                    &self.egui_ctx,
+                    Shown {
+                        unavailable: true,
+                        ..Default::default()
+                    },
+                );
+                self.world.system_message(aurora_i18n::tr!("fs-simple-view-unavailable"));
+                return;
+            };
+            session
+        };
         if bars::at_login(&mut self.settings, &mut session.saved, &layout) {
             self.toolbar_ui.profile_applied(&self.egui_ctx);
         }
@@ -93,8 +125,9 @@ impl App {
     /// start from them, so they are the full viewer's again. The account's
     /// own files keep Simple view.
     pub(super) fn folderstorm_simple_view_session_ends(&mut self) {
-        let Some(mut session) = self.take_simple_view() else { return };
         view::publish(&self.egui_ctx, Shown::default());
+        let _ = view::take_requests(&self.egui_ctx);
+        let Some(mut session) = self.take_simple_view() else { return };
         if session.dirty {
             session.save();
         }
@@ -250,5 +283,54 @@ impl App {
             return self.simple_view_set(ctx, session, false);
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Saved, Session, Windows, bars, store};
+    use crate::settings::{
+        Settings,
+        interface_account::{self, Account},
+    };
+    use crate::ui::{skin::Layout, toolbar::presets::Preset};
+
+    #[test]
+    fn a_locked_state_holds_writes_until_the_next_login_can_restore_the_full_bars() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join(store::FILE);
+        let interface = dir.path().join(interface_account::FILE);
+        let layout = Layout::default();
+        let mut settings = Settings::default();
+        Preset::Photographer.apply(&mut settings, &layout);
+        settings.toolbar.as_mut().unwrap().address_visible = Some(false);
+        let full = Account::current(&settings).unwrap();
+        let mut saved = Saved::default();
+        bars::enter(&mut settings, &mut saved, Windows::default());
+        let simple = serde_json::to_vec(&Account::current(&settings).unwrap()).unwrap();
+        std::fs::write(&interface, &simple).unwrap();
+
+        // A directory stands in for a state file locked by another process.
+        std::fs::create_dir(&state).unwrap();
+        settings.select_interface_account(interface.clone());
+        assert!(Session::open(dir.path(), &mut settings).is_none());
+        assert!(bars::at_login(&mut settings, &mut Saved::default(), &layout));
+        assert!(!bars::in_place(&settings));
+        assert!(!crate::tolerant::backup_path(&state).exists());
+
+        // The lock clears before logout. A fallback cannot write either file.
+        std::fs::remove_dir(&state).unwrap();
+        let original = serde_json::to_vec(&saved).unwrap();
+        std::fs::write(&state, &original).unwrap();
+        settings.release_interface_account();
+        assert!(crate::saves::wait_for(&interface, crate::saves::BEFORE_READ));
+        assert_eq!(std::fs::read(&interface).unwrap(), simple);
+        assert_eq!(std::fs::read(&state).unwrap(), original);
+
+        settings.select_interface_account(interface);
+        let mut session = Session::open(dir.path(), &mut settings).unwrap();
+        assert!(session.saved.simple && bars::in_place(&settings));
+        bars::leave(&mut settings, &mut session.saved, &layout);
+        assert_eq!(Account::current(&settings), Some(full));
     }
 }

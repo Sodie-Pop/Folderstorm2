@@ -2538,6 +2538,7 @@ fs-simple-view-help = 始めるのに必要なボタン、メニュー、設定�
 fs-simple-view-full = 完全版ビューア
 fs-simple-view-more = その他
 fs-simple-view-all-settings = すべての設定を表示
+fs-simple-view-unavailable = 保存したツールバーを読み込めないため、シンプル表示は利用できません。次回のログイン時にもう一度読み込みます。
 fs-simple-view-log-in = 選択するにはログインしてください。表示はアカウントごとに異なります。
 fs-simple-view-left = 完全版ビューアに切り替えました。「{ $help }」›「{ $simple }」で戻れます。
 fs-simple-view-offer-title = シンプル表示を使いますか？

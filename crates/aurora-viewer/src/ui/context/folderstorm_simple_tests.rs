@@ -250,6 +250,7 @@ fn the_menu_drawn_is_the_simple_one_and_leaves_the_arrangements_alone() {
         &ctx,
         crate::folderstorm::simple_view::Shown {
             account: true,
+            unavailable: false,
             simple: true,
             pay_limit: None,
         },

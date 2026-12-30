@@ -2688,6 +2688,7 @@ fs-simple-view-help = Shows only what you need to get started: fewer buttons, me
 fs-simple-view-full = Full viewer
 fs-simple-view-more = More
 fs-simple-view-all-settings = Show all settings
+fs-simple-view-unavailable = Simple view is unavailable because the saved toolbar could not be read. The viewer will try again at your next login.
 fs-simple-view-log-in = Log in to choose: each account has its own view.
 fs-simple-view-left = This is the full viewer. { $help } › { $simple } takes you back.
 fs-simple-view-offer-title = Would you like Simple view?
