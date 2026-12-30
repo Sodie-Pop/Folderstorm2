@@ -47,13 +47,13 @@ impl App {
             for effect in effects {
                 match effect {
                     Effect::Load(path) => {
-                        // The uploader opens once a folder is chosen, on its
-                        // inventory preview (Cancel in the dialog shows nothing).
-                        self.imports.open(crate::imports::Choice::Bulk);
-                        self.imports.tab = crate::imports::ui::Tab::Folder;
-                        self.imports
-                            .add_folder_path(path, &self.scene.jobs, ctx, self.settings.imports.texture());
-                        let started = self.imports.pending_files.is_some();
+                        // Show every type in the unified queue. A file picker
+                        // opened in the meantime belongs to another request.
+                        let started = self.imports.open_folder_import(ctx) && {
+                            self.imports
+                                .add_folder_path(path, &self.scene.jobs, ctx, self.settings.imports.texture());
+                            self.imports.pending_files.is_some()
+                        };
                         if !started {
                             self.world
                                 .system_notice(Refusal::Busy.message(), crate::world::notice_topics::Topic::Warning);
@@ -130,7 +130,6 @@ impl App {
         state.demo_step = 2;
         if mode == demo::Mode::Confirm {
             self.imports.confirm = true;
-            self.imports.confirm_choice = Some(crate::imports::Choice::Bulk);
         } else {
             log::info!("folder upload demo: confirmed");
             self.imports

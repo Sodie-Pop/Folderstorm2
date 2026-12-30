@@ -243,3 +243,8 @@ fn the_toolbar_buttons_are_offered_and_added_one_a_frame() {
         assert!(settings.placed(command, &layout), "{command}");
     }
 }
+
+#[test]
+fn tour_uses_the_current_board_title() {
+    assert_eq!(tr!("fs-tour-gesture-boards"), tr!("fs-gesture-board-title"));
+}

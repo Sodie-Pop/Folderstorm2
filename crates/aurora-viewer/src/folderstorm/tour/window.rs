@@ -49,12 +49,14 @@ pub fn show(ctx: &egui::Context, p: &Palette, facts: &Facts) -> Option<Request> 
         if !facts.offer.is_empty() {
             offer(ui, p, facts.offer, &mut out);
         }
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            for (card, fresh) in ordered(&state.fresh) {
-                ui.push_id(card.id, |ui| row(ui, p, card, fresh, facts, &mut out));
-            }
-        });
+        crate::ui::scroll_area::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                for (card, fresh) in ordered(&state.fresh) {
+                    ui.push_id(card.id, |ui| row(ui, p, card, fresh, facts, &mut out));
+                }
+            });
     });
     if !open {
         let mut state = load(ctx);
