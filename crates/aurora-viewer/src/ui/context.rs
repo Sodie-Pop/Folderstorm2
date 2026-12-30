@@ -96,6 +96,7 @@ use uuid::Uuid;
 
 mod customize;
 mod entries;
+mod folderstorm_simple; // Folderstorm: Simple view
 pub use customize::{Customization, Preferences};
 mod avatar_textures;
 pub use avatar_textures::AvatarTexturesUi;
@@ -917,7 +918,10 @@ pub fn show(
         customization.close(ctx, prefs);
         return *prefs != saved_before;
     }
-    let hovered = if use_pie && !customization.force_list() {
+    // Folderstorm: Simple view draws its own menu
+    let hovered = if folderstorm_simple::on(ctx) {
+        folderstorm_simple::show(ctx, p, menu, f, entries, use_pie, &mut open)
+    } else if use_pie && !customization.force_list() {
         let voice = match m.target {
             Target::Avatar { id, own: false, .. } => f.voice_volume.map(|v| (id, v)),
             _ => None,

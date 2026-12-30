@@ -263,7 +263,8 @@ fn show_children(
     if !visited.insert(parent.to_owned()) {
         return;
     }
-    let children = catalogue.children(parent, &settings.menu_layout);
+    let mut children = catalogue.children(parent, &settings.menu_layout);
+    crate::folderstorm::simple_view::menu::keep(ui.ctx(), &mut children); // Folderstorm: Simple view
     let mut rects = Vec::new();
     let mut ranks = Vec::new();
     for (rank, entry) in children.iter().enumerate() {

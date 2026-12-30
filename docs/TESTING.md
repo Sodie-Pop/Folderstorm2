@@ -386,6 +386,30 @@ it, that dragging a folder (or several entries) from the Inventory adds every
 gesture and sound of it and of its sub-folders, once, with a summary, and
 that Options creates, renames, duplicates, moves and deletes boards.
 
+**Simple view (Folderstorm2).** `AURORA_DEMO_SIMPLE_VIEW=1` puts the demo in
+Simple view: the short bars with a name beside each icon, the short main menu,
+right-click menus and Preferences list, and People, the mini-map and
+Conversations closed. `offer` keeps the full viewer and asks the question of an
+account's first login; `full` goes to Simple view, then back to the full viewer
+at frame 400:
+
+```bash
+AURORA_DEMO=1 AURORA_DEMO_SIMPLE_VIEW=1 cargo run -p aurora-viewer -- --title "Test Simple view"
+AURORA_DEMO=1 AURORA_DEMO_SIMPLE_VIEW=offer cargo run -p aurora-viewer -- --title "Test Simple view offer"
+AURORA_DEMO=1 AURORA_DEMO_SIMPLE_VIEW=full cargo run -p aurora-viewer -- --title "Test back to the full viewer"
+```
+
+Check that *Full viewer* (the top bar, the last row of the main menu, a right
+click on a bar), Help › Simple view and the switch of Preferences › Aurora all
+change the view and give back the same bars and windows; that the menu's search
+finds a hidden row ("region"); that a right click shows the common rows and the
+rest under *More*, as a list and as a pie; that *Show all settings* lists every
+page until Preferences closes; and that a payment (`AURORA_DEMO_PAY=resident`,
+an object's with `AURORA_DEMO_ACTIONS=pay`) is confirmed whatever its amount,
+until *Don't ask again for payments up to* is ticked and the payment made. The
+demo writes nothing to an account's folder: the question comes back at each
+start with `offer` only.
+
 **Layouts (Folderstorm2).** `AURORA_DEMO_LAYOUTS=1` seeds two layouts in the
 demo's own settings, opens Inventory, the world map and People, and opens
 Preferences › Workspaces › Saved. "Wide" has the world on the right half of the

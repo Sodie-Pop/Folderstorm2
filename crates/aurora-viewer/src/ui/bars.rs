@@ -2038,6 +2038,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             *action = BarAction::ReportBug;
         }
         crate::folderstorm::gpu_diag::help_menu_item(ui, p); // Folderstorm: Help › Show the log folder
+        crate::folderstorm::simple_view::menu::help_menu_item(ui, p); // Folderstorm: Help › Simple view
         if menu::command(ui, p, "report-abuse-title").item("flag-filled", aurora_i18n::tr!("report-abuse-title")) {
             *action = BarAction::ReportAbuse;
         }
@@ -2075,6 +2076,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             aurora_i18n::tr!("ui-bars-editable-shortcuts-preferences-shortcuts"),
         );
     });
+    crate::folderstorm::simple_view::menu::main_menu_item(ui, p); // Folderstorm: Full viewer, in Simple view
 }
 
 /// Me › Avatar health (menu_viewer.xml "avhealth"): the usual fixes of a
