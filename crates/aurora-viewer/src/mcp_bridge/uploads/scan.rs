@@ -265,7 +265,6 @@ fn decode(path_kind: &str, extension: &str, data: &[u8], rules: &Rules) -> Resul
                 Source::Animation {
                     bytes: Arc::new(Vec::new()),
                     bvh: Some(crate::imports::BvhInfo {
-                        frames: bvh.frames,
                         frame_time: bvh.frame_time,
                     }),
                     animation: Arc::new(bvh.animation),
@@ -400,7 +399,9 @@ pub fn encode(source: &Source, options: import_texture::Options) -> Result<Vec<u
                 aurora_assets::rewrite_animation_upload(bytes, animation)
             }
         }
-        Source::Material { .. } | Source::Mesh(_) => return Err("not an automatic upload".into()),
+        // The scanner keeps the checked pixels in memory. A deferred
+        // import holds only the image header here, without the pixels.
+        Source::Stored(..) | Source::Material { .. } | Source::Mesh(_) => return Err("not an automatic upload".into()),
     };
     result.map_err(|e| e.to_string())
 }

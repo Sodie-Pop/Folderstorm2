@@ -1,6 +1,6 @@
 // Original copyright notices of the code this file ports or follows, from the
 // Second Life viewer and Firestorm sources (indra/):
-//   llinventory/llfoldertype.cpp, newview/llinventorybridge.cpp,
+//   [Firestorm] llinventory/llfoldertype.cpp, newview/llinventorybridge.cpp,
 //   newview/llinventoryfilter.cpp, newview/llinventoryfilter.h,
 //   newview/llinventoryfunctions.cpp, newview/llinventoryobserver.cpp,
 //   newview/llinventoryobserver.h, newview/llinventorypanel.cpp,
@@ -8,9 +8,13 @@
 //   newview/llpanelmaininventory.h
 //     Copyright (C) 2010-2026, Linden Research, Inc.
 //     originally LGPL 2.1 only
-//   newview/app_settings/settings.xml
+//     with changes by Kadah Coba (FS:KC, #FS folders sorting)
+//   [Firestorm] newview/app_settings/settings.xml
 //     Copyright (C) Linden Research, Inc. and The Phoenix Firestorm Project, Inc.
 //     originally the sources' LICENSE (LGPL 2.1)
+//   [Second Life viewer] llcommon/lltimer.cpp
+//     Copyright (C) 2010, Linden Research, Inc.
+//     originally LGPL 2.1 only
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
 // Project, Inc. Translated to Rust and modified by the Aurora Viewer
 // contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
@@ -975,8 +979,12 @@ pub(super) fn recent_cutoff(prefs: &InventoryPreferences, time: i64) -> i64 {
     }
 }
 
+/// The grid's time now, in seconds: the items' creation dates are the
+/// server's, and LLInventoryFilter compares them with time_corrected()
+/// (indra/newview/llinventoryfilter.cpp), not the computer's clock. A
+/// computer ahead of the grid would otherwise hide the newest items (#5891).
 pub fn now() -> i64 {
-    std::time::SystemTime::now()
+    crate::ui::bars::clock::grid_time(std::time::SystemTime::now())
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
 }
@@ -1276,10 +1284,12 @@ impl ViewCache {
 
     /// Build every entry again, then sort them.
     fn rebuild(&mut self, inv: &Inventory, sort: Sort) {
+        let timed = std::time::Instant::now();
         // Trash and outfits by folder, once each; an item is where its folder is.
         let roots = |kinds: &[i32]| kinds.iter().filter_map(|kind| rules::system(inv, *kind)).collect::<Vec<_>>();
         self.trash = within(inv, &roots(&[14]));
         self.outfits = within(inv, &roots(&[46, 48]));
+        let timed = crate::frame_profile::step("view_scopes", timed);
         // A folder has no server creation date: the Legacy Viewer uses its
         // newest descendant. Each folder's newest item climbs its ancestors
         // until one is already as new (they are then all as new above it).
@@ -1308,6 +1318,7 @@ impl ViewCache {
         }
         self.newest = newest;
         self.folder_dates = dates;
+        let timed = crate::frame_profile::step("view_dates", timed);
         let this = &*self;
         let list: Vec<Entry> = inv
             .folders
@@ -1315,10 +1326,12 @@ impl ViewCache {
             .map(|(id, f)| this.folder_entry(inv, *id, f))
             .chain(inv.items.par_iter().map(|(id, it)| this.item_entry(inv, *id, it)))
             .collect();
+        let timed = crate::frame_profile::step("view_entries", timed);
         self.shapes = inv.folders.iter().map(|(id, f)| (*id, FolderShape::of(f))).collect();
         self.folders = inv.folders.keys().copied().collect();
         self.items_revision = inv.items.revision();
         self.entries = IdMap::default();
+        crate::frame_profile::step("view_shapes", timed);
         self.order_entries(inv, sort, list);
     }
 
@@ -1332,11 +1345,14 @@ impl ViewCache {
     /// folder's children and the index by id. The list is sorted where it
     /// lies, then indexed: sorting through the index was twice as slow.
     fn order_entries(&mut self, inv: &Inventory, sort: Sort, mut list: Vec<Entry>) {
+        let timed = std::time::Instant::now();
         if let Some(column) = sort.column {
             let this = &*self;
             list.par_iter_mut().for_each(|e| this.sort_key(inv, column, e));
         }
+        let timed = crate::frame_profile::step("view_keys", timed);
         list.par_sort_unstable_by(|a, b| compare(a, b, sort));
+        let timed = crate::frame_profile::step("view_sort", timed);
         self.order = list.iter().map(|e| e.id).collect();
         // Keep the lists' memory: a folder gone keeps an empty list.
         self.children.values_mut().for_each(Vec::clear);
@@ -1350,6 +1366,7 @@ impl ViewCache {
         self.entries = entries;
         self.library_last(inv);
         self.query = None;
+        crate::frame_profile::step("view_index", timed);
     }
 
     /// The library stays last, without modifying its server parent or
@@ -2137,6 +2154,13 @@ impl ViewCache {
     pub fn result_folders(&self) -> impl Iterator<Item = Uuid> + '_ {
         self.result_children.keys().copied()
     }
+
+    /// Whether the result tree lists `id`: under its parent, or at the top
+    /// (`root`, where Favorites' flat list and Received Items put theirs).
+    pub fn lists(&self, inv: &Inventory, root: Uuid, id: Uuid) -> bool {
+        let under = |parent: Uuid| self.result_children.get(&parent).is_some_and(|children| children.contains(&id));
+        rules::parent(inv, id).is_some_and(under) || under(root)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -2151,11 +2175,20 @@ pub struct TreeRow {
     pub branches: bool,
 }
 
+/// A number no other rebuild of a row list (`TreeState`, `rows::PlainTree`)
+/// has had: a row found in a list stays its row while the list keeps it.
+pub fn rebuild_stamp() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Flatten only the expanded branches for virtual drawing. Collapsed folders
 /// belong to each tab, independently of the unfiltered inventory tree.
 #[derive(Default)]
 pub struct TreeState {
     key: Option<(u64, Uuid, usize, bool)>,
+    /// This list's last rebuild (`rebuild_stamp`).
+    stamp: u64,
     // Folderstorm: a sixth slot for the custom tabs (custom_tabs.rs)
     closed: [HashSet<Uuid>; 6],
     /// The folders listed so far with Always show folders, and those of them
@@ -2196,6 +2229,7 @@ impl TreeState {
         if self.key == Some(key) {
             return false;
         }
+        self.stamp = rebuild_stamp();
         self.rows.clear();
         self.order.clear();
         let mut todo = vec![(root, 0)];
@@ -2250,6 +2284,11 @@ impl TreeState {
 
     pub fn is_open(&self, id: Uuid, tab: usize) -> bool {
         !self.closed[tab.min(5)].contains(&id)
+    }
+
+    /// The last rebuild of the rows (`rebuild_stamp`).
+    pub fn stamp(&self) -> u64 {
+        self.stamp
     }
 
     /// Whether the folder's row is listed with a caret.

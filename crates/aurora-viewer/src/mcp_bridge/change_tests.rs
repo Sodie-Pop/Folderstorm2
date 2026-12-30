@@ -53,6 +53,9 @@ pub(super) fn demo_inventory() -> Inventory {
         },
     );
     crate::world::inventory::demo::seed(&mut inv, AGENT);
+    // The demo now receives an unnamed card. Resolve it as the viewer does
+    // before checking that plans and receipts hide the resident's name.
+    inv.name_calling_cards(|id| (id == crate::demo::DEMO_LOUP).then(|| aurora_i18n::tr!("demo-orion-example").into()));
     inv
 }
 
