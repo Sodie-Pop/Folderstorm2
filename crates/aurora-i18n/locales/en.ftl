@@ -3135,6 +3135,7 @@ fs-backup-imported = { $count ->
        *[other] { $count } parts imported.
     }
 fs-backup-section-failed = { $section } not imported: { $reason }
+fs-backup-section-left-out = { $section } left out: { $reason }
 fs-backup-undo-hint = To undo, restore the backup made before the import, under Automatic backups.
 fs-backup-unreadable = its content cannot be read
 fs-backup-no-account = the backup does not say which account made it
@@ -13619,6 +13620,7 @@ people-blocked-sounds = Sounds
 people-blocked-block = Block
 ui-bars-invisible = Invisible
 ui-bars-invisible-tip = Your friends do not see that you are online.
+fs-invisible-unavailable = Could not turn on Invisible because the saved list of friends to restore is unreadable. Try again later.
 world-status-invisible-on = { $count ->
     [0] Invisible: no friend could see your online status.
     [one] Invisible: your online status is hidden from { $count } friend. The servers can take a while to apply it.

@@ -42,6 +42,8 @@ pub struct State {
     pub account: Option<Account>,
     /// What the last export did.
     pub export_status: String,
+    /// What the export under way leaves out, said once it is written.
+    export_notes: Vec<String>,
     /// What the last import did.
     pub import_status: String,
     /// A backup read, waiting in the import dialog.
@@ -120,6 +122,14 @@ pub fn export(ctx: &egui::Context, settings: &Settings) {
     }
     st.export_status.clear();
     let mut backup = capture(settings, st.account.clone(), &folders, Kind::Manual);
+    let left_out = |section: &String| {
+        tr!(
+            "fs-backup-section-left-out",
+            section = section.as_str(),
+            reason = tr!("fs-backup-unreadable")
+        )
+    };
+    st.export_notes = backup.unread.iter().map(left_out).collect();
     let date = backup.manifest.created.get(..10).unwrap_or("backup").to_owned();
     let name = format!("{}-setup-{date}.{}", folderstorm_brand::SLUG, super::file::EXTENSION);
     st.job = spawn(ctx, "folderstorm-backup-export", move || {
@@ -240,7 +250,9 @@ fn poll(st: &mut State, settings: &mut Settings) -> bool {
     match job {
         Job::Export(answer) => match answer.try_recv() {
             Ok(Ok(Some(path))) => {
-                st.export_status = tr!("fs-backup-exported", path = path.display().to_string());
+                let mut lines = vec![tr!("fs-backup-exported", path = path.display().to_string())];
+                lines.append(&mut st.export_notes);
+                st.export_status = lines.join("\n");
             }
             Ok(Ok(None)) => {}
             Ok(Err(why)) => st.export_status = why,

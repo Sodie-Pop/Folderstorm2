@@ -235,6 +235,10 @@ impl Default for RegionLimits {
     }
 }
 
+/// Folderstorm: the longest wait between two requests to a region, whatever
+/// rate it gives.
+const LONGEST_INTERVAL: Duration = Duration::from_secs(3600);
+
 impl RegionLimits {
     /// Limits from the SimulatorFeatures values (`None` = not given). A zero
     /// rate falls back to 1 per second like resetMaterialsCapThrottle.
@@ -247,7 +251,11 @@ impl RegionLimits {
     }
 
     fn interval(&self) -> Duration {
-        Duration::from_secs_f32(1.0 / self.rate)
+        // Folderstorm: a tiny rate from a region makes a time that Duration
+        // cannot hold, where from_secs_f32 panics
+        Duration::try_from_secs_f32(1.0 / self.rate)
+            .unwrap_or(LONGEST_INTERVAL)
+            .min(LONGEST_INTERVAL)
     }
 }
 
@@ -612,6 +620,11 @@ mod tests {
         let l = RegionLimits::from_features(Some(4.0), Some(20));
         assert_eq!((l.rate, l.max_per_request), (4.0, 20));
         assert_eq!(l.interval(), Duration::from_millis(250));
+        // Folderstorm: a rate no Duration can hold the inverse of
+        for tiny in [f32::MIN_POSITIVE, f32::from_bits(1), 1e-20] {
+            assert_eq!(RegionLimits::from_features(Some(tiny), None).interval(), LONGEST_INTERVAL);
+        }
+        assert_eq!(RegionLimits::from_features(Some(f32::MAX), None).interval(), Duration::ZERO);
     }
 
     fn region(url: &str) -> RegionCap<'_> {

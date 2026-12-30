@@ -3150,6 +3150,7 @@ fs-backup-imported = { $count ->
        *[other] { $count } parties importées.
     }
 fs-backup-section-failed = { $section } non importé : { $reason }
+fs-backup-section-left-out = { $section } laissé de côté : { $reason }
 fs-backup-undo-hint = Pour annuler, restaurez la sauvegarde faite avant l'importation, dans Sauvegardes automatiques.
 fs-backup-unreadable = son contenu ne peut pas être lu
 fs-backup-no-account = la sauvegarde ne dit pas quel compte l'a faite
@@ -13639,6 +13640,7 @@ people-blocked-sounds = Sons
 people-blocked-block = Bloquer
 ui-bars-invisible = Invisible
 ui-bars-invisible-tip = Vos amis ne voient pas que vous êtes en ligne.
+fs-invisible-unavailable = Impossible de passer au statut invisible. La liste des amis à qui rendre le droit de vous voir en ligne est illisible. Réessayez plus tard.
 world-status-invisible-on = { $count ->
     [0] Statut invisible : aucun ami ne voyait votre statut en ligne.
     [one] Statut invisible : votre statut en ligne est masqué pour { $count } ami. Les serveurs peuvent mettre un moment à l'appliquer.

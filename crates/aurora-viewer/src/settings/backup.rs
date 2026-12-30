@@ -291,7 +291,8 @@ fn known<'a>(files: &'a BTreeMap<String, String>, names: &'a [&str]) -> impl Ite
 
 /// A text file; nothing when it is missing or not text.
 fn read_text(path: &Path) -> Option<String> {
-    let bytes = std::fs::read(path).ok()?;
+    // Folderstorm: include queued and refused saves without releasing a read hold.
+    let bytes = crate::folderstorm::small_files::snapshot(path)?;
     String::from_utf8(bytes)
         .inspect_err(|_| log::warn!("settings backup: {} is not text, left out", path.display()))
         .ok()

@@ -51,3 +51,4 @@ pub use media::{
 };
 pub use message::PluginMessage;
 pub use process::{PluginPaths, PluginProcess, ProcState, WebPages};
+pub use shm::SharedBytes;

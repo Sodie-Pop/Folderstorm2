@@ -79,27 +79,14 @@ impl Favorites {
         let (loaded_tx, loaded) = mpsc::unbounded();
         let (writer, writes) = mpsc::unbounded::<HashMap<Uuid, i32>>();
         let worker = std::thread::Builder::new().name("aurora-favorites".into()).spawn(move || {
-            let order = match std::fs::read(&path) {
-                Ok(bytes) => serde_json::from_slice::<HashMap<Uuid, i32>>(&bytes).unwrap_or_else(|error| {
-                    log::warn!("Cannot read the favourites' order: {error}");
-                    HashMap::new()
-                }),
-                Err(error) => {
-                    if error.kind() != std::io::ErrorKind::NotFound {
-                        log::warn!("Cannot read the favourites' order: {error}");
-                    }
-                    HashMap::new()
-                }
-            };
+            // Folderstorm: an unreadable file is kept, not replaced (folderstorm/small_files.rs)
+            let order = crate::folderstorm::small_files::json::<HashMap<Uuid, i32>>(&path, "favourites' order").unwrap_or_default();
             let _ = loaded_tx.send(order);
             // a refused write is tried again, and once more when the
             // storage goes (save_retry)
             crate::save_retry::write_latest("favourites' order", &writes, |order| {
-                if let Some(parent) = path.parent() {
-                    std::fs::create_dir_all(parent)?;
-                }
                 let bytes = serde_json::to_vec(order).map_err(std::io::Error::other)?;
-                crate::atomic_file::write(&path, &bytes)
+                crate::folderstorm::small_files::publish(&path, &bytes) // Folderstorm: was atomic_file::write
             });
         });
         match worker {

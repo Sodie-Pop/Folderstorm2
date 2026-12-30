@@ -221,7 +221,9 @@ pub(super) fn import_folder(from: &Path, root: &Path, rig: &Rig) -> Result<Impor
             continue;
         }
         let bytes = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
-        storage::write_atomic(root, &target, &bytes)?;
+        // Folderstorm: not flushed one by one (hundreds of files, which the
+        // folder they come from still has)
+        crate::atomic_file::publish(&target, &bytes).map_err(|e| e.to_string())?;
         imported.added += 1;
     }
     Ok(imported)

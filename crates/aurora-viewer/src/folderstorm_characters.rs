@@ -118,6 +118,9 @@ pub struct State {
     pub behind: bool,
     /// The 3D is paused by the Off policy, as of the last frame.
     pub paused: bool,
+    /// The frames a second the loop is held to, as of the last frame
+    /// (0: not held).
+    pub held_to_fps: f32,
     /// `AURORA_DEMO_SESSION_BEHIND`: ended by a click in the window.
     pub demo_released: bool,
     /// Where the window is for the GPU rules, as of the last frame.

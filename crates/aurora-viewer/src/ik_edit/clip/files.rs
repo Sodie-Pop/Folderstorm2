@@ -91,14 +91,9 @@ pub(super) fn load_document(
 /// Write through a temporary file beside the target, then rename it over:
 /// a failed or interrupted save leaves the previous file whole.
 pub(super) fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
-    let temp = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
-    let result = std::fs::write(&temp, bytes)
-        .and_then(|()| std::fs::rename(&temp, path))
-        .map_err(|error| error.to_string());
-    if result.is_err() {
-        let _ = std::fs::remove_file(temp);
-    }
-    result
+    // Folderstorm: flushed before the rename, so that a hard reset of the PC
+    // does not leave an empty file in the project's place
+    crate::atomic_file::write(path, bytes).map_err(|error| error.to_string())
 }
 pub fn basename(name: &str) -> String {
     let name: String = name
