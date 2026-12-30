@@ -65,6 +65,15 @@ struct MenuEdit {
     remove: bool,
 }
 
+// Folderstorm: adds a command as its menu row's Add does (folderstorm/tour).
+// One a frame: `commit_with_menus` keeps the last change of a frame.
+pub(crate) fn add_from_menu(ctx: &egui::Context, command: &'static str) {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<MenuEdit>>(egui::Id::unique("menu_toolbar_edits"))
+            .push(MenuEdit { command, remove: false });
+    });
+}
+
 /// A menu row's Add / Remove (LLToolBarView::hasCommand): a row that stands
 /// for a toolbar command, directly or through its editor alias, adds that
 /// command at the end of the bottom bar, never its menu path. Returns whether
