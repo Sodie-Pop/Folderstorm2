@@ -3,6 +3,7 @@
 //   newview/llimview.cpp
 //     Copyright (C) 2010, Linden Research, Inc.
 //     originally LGPL 2.1 only
+//     with changes by Ansariel Hiller (FS:Ansariel, announce incoming IMs)
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
 // Project, Inc. Translated to Rust and modified by the Aurora Viewer
 // contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
@@ -52,6 +53,7 @@ impl World {
             .complete_in(super::names::NameScope::Roster, &from)
             .unwrap_or_else(|| im.from_name.clone());
         self.im_messages.push(ImMessage {
+            line: None,
             kind: ImKind::Private,
             session: from,
             new_session: true,

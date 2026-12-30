@@ -9,12 +9,14 @@
 //   newview/fskeywords.cpp, newview/fskeywords.h
 //     Copyright (C) 2011, The Phoenix Firestorm Project, Inc.
 //     originally LGPL 2.1 only
+//     with changes by Kadah Coba (FS:KC, keyword alerts)
 //   newview/app_settings/growl_notifications.xml
 //     Copyright (C) Linden Research, Inc. and The Phoenix Firestorm Project, Inc.
 //     originally the sources' LICENSE (LGPL 2.1)
 //   newview/growlmanager.cpp
 //     Copyright (c) 2010 Katharine Berry All rights reserved
 //     3-clause BSD
+//     with changes by Liny Odell (FS:LO, Firestorm port of Growl)
 //   newview/growlnotifierwin.cpp
 //     Copyright (c) 2009, Greg Hendrickson (LordGregGreg Back)
 //     3-clause BSD
@@ -23,6 +25,9 @@
 //   llwindow/llwindow.cpp, llwindow/llwindow.h
 //     Copyright (C) 2010-2018, Linden Research, Inc.
 //     originally LGPL 2.1 only
+//     with changes by Cinder Roxley (FS:CR, flash on messages and dialogs),
+//     Kadah Coba (FS:KC, flash on object IMs), PanteraPolnocy (FS:PP, flash
+//     on teleport requests) and Kitty Barnett (RLVa:KB, @shownames)
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
 // Project, Inc. Translated to Rust and modified by the Aurora Viewer
 // contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
@@ -71,7 +76,7 @@
 //! decides from the settings, the focus and do not disturb
 //! (`app/attention.rs`).
 
-use super::{ChatKind, World};
+use super::World;
 use crate::ui_sound::{ImKind, ImMessage};
 use uuid::Uuid;
 
@@ -144,14 +149,7 @@ impl World {
     /// P2P sessions only), a group chat or conference line only when it
     /// mentions the agent (the Legacy Viewer tells them on a keyword alert).
     pub fn message_attention(&mut self, m: &ImMessage) {
-        let line = self
-            .social
-            .ims
-            .iter()
-            .find(|s| s.other == m.session)
-            .and_then(|s| s.lines.back())
-            // only what a resident wrote (no system lines, no objects)
-            .filter(|l| l.kind == ChatKind::Im && !l.source.is_nil() && l.source != self.agent_id && !self.mutes.is_muted_id(&l.source));
+        let line = self.resident_line(m);
         let open = Open::Conversation(m.session);
         let (cause, notice) = match line {
             Some(l) if m.kind == ImKind::Private => (
@@ -180,10 +178,11 @@ impl World {
     /// alert" told to the system with the sender and the text. `local`: a
     /// nearby chat line (objects' IMs and the notices shown there
     /// included). Never for a blocked `sender` (FSKeywords::notify); the
-    /// callers leave out our own lines and the debug channel.
-    pub(crate) fn keyword_alert(&mut self, sender: Uuid, from: &str, text: &str, local: bool, open: Open) {
+    /// callers leave out our own lines and the debug channel. True when it
+    /// alerted.
+    pub(crate) fn keyword_alert(&mut self, sender: Uuid, from: &str, text: &str, local: bool, open: Open) -> bool {
         if !crate::keywords::matches(from, text, local) || self.mutes.is_muted_id(&sender) {
-            return;
+            return false;
         }
         // matched on the complete name, shown as chat names the sender
         let shown = self.chat_name(&sender, from);
@@ -195,6 +194,7 @@ impl World {
             open,
         };
         self.ask_attention(Cause::Keyword, Some(notice));
+        true
     }
 
     /// A system notification of the notification just pushed: its title

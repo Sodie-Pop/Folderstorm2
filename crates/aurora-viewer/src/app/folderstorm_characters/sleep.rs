@@ -13,7 +13,9 @@
 //!   the world and every cache stay.
 //! - **While asleep** the event loop waits [`sleep::TICK`] between turns and
 //!   each turn runs the first half of `App::frame` (network, inventory,
-//!   chat, the local assistant), which returns where the renderer is taken.
+//!   chat, the local assistant), which returns where the renderer is taken,
+//!   then what must not wait for the wake (`asleep_news.rs`: the alerts, the
+//!   system's notifications, a teleport or crossing never confirmed).
 //!   The world is paused, the session goes on. The host is told
 //!   `hibernating` and no video memory.
 //! - **Wake.** The host makes it active or shows it, a monitor on screen
@@ -141,7 +143,8 @@ impl App {
             region.terrain_surface.gpu_reset();
         }
         drop(egui_state);
-        // (joins the render thread; the window's surface goes with it)
+        // Release the Wayland frame callback queue before its surface goes.
+        self.present_gate.close();
         drop(renderer);
         let state = &mut self.folderstorm_characters.sleep;
         state.grace.reset();
@@ -194,6 +197,7 @@ impl App {
         // still asleep: the session goes on, a frame's first half a tick
         if self.folderstorm_characters.sleep.pacer.due(now) {
             self.frame(event_loop);
+            self.folderstorm_asleep_news(now);
         }
         let next = self.folderstorm_characters.sleep.pacer.next(Instant::now());
         event_loop.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(next));
@@ -255,7 +259,8 @@ impl App {
                 return false;
             }
         };
-        renderer.apply_settings(self.settings.render_settings());
+        self.present_gate.open(event_loop, window, &mut renderer);
+        renderer.apply_settings(self.photo_render_settings());
         self.adopt_gpu_scene(&mut renderer);
         self.note_gpus(&renderer);
         self.screen_rate.poll(window, Instant::now());

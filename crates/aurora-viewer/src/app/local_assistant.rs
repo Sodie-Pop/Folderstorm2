@@ -21,6 +21,18 @@ use uuid::Uuid;
 
 impl App {
     fn local_assistant_view(&self) -> View<'_> {
+        self.local_assistant_view_for(true)
+    }
+
+    /// The view made in every frame, whether or not anything calls: with
+    /// access off, no call is left to read what is costly to make.
+    fn local_assistant_frame_view(&self) -> View<'_> {
+        self.local_assistant_view_for(mcp_bridge::access_on(&self.settings.local_assistant))
+    }
+
+    /// `calls`: with what only a call reads (the open documents, a folder
+    /// whose path asks the system each time, the prices), else left empty.
+    fn local_assistant_view_for(&self, calls: bool) -> View<'_> {
         View {
             world: &self.world,
             demo: self.demo,
@@ -48,17 +60,21 @@ impl App {
                 pilot: self.autopilot.is_some(),
                 blocks_walk: self.native_anchor.blocks_walk(self.world.agent.seated, self.world.agent.ground_sit),
             },
-            content_open: self.local_assistant_open_documents(),
+            content_open: if calls {
+                self.local_assistant_open_documents()
+            } else {
+                Default::default()
+            },
             // Folderstorm: the gestures and the pose library (mcp-gestures.md)
             avatar: mcp_bridge::gestures::Avatar {
                 gestures: Some(&self.gesture_state.manager),
                 failures: Some(self.assistant_gesture_failures()),
                 chat_commands: Some(&self.settings.chat_commands),
-                poses: (!self.world.agent_id.is_nil()).then(|| crate::settings::account_dir(&self.world.agent_id).join("poses")),
+                poses: (calls && !self.world.agent_id.is_nil()).then(|| crate::settings::account_dir(&self.world.agent_id).join("poses")),
             },
             // Folderstorm: the account's prices and balance (mcp-uploads.md)
             uploads: mcp_bridge::uploads::Account {
-                prices: self.photo_prices(),
+                prices: if calls { self.photo_prices() } else { Default::default() },
                 balance: self.world.balance,
                 sound_limit: self.imports.sound_limit,
                 texture: self.settings.imports.texture(),
@@ -105,7 +121,7 @@ impl App {
         if self.demo && mcp_bridge::uploads::demo::wanted() && self.world.balance.is_none() {
             self.world.balance = Some(500);
         }
-        let runs = mcp_bridge::frame(&self.settings.local_assistant, &self.local_assistant_view());
+        let runs = mcp_bridge::frame(&self.settings.local_assistant, &self.local_assistant_frame_view());
         for call in runs {
             self.local_assistant_run(call);
         }
@@ -918,7 +934,7 @@ impl App {
     /// is being drawn and the camera has stopped.
     pub(super) fn local_assistant_photo(&mut self, renderer: &aurora_render::Renderer) {
         // decided again just before: the login or the levels may have changed
-        if let PhotoStep::Start(request) = mcp_bridge::photo_step(self.snapshots.drawing(), &self.local_assistant_view()) {
+        if let PhotoStep::Start(request) = mcp_bridge::photo_step(self.snapshots.drawing(), &self.local_assistant_frame_view()) {
             let window = renderer.size();
             let world = self.world_viewport(window).map(|[_, _, w, h]| (w, h));
             let plan = crate::mcp_bridge::picture::plan(&request, window, world);

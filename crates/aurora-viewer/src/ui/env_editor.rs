@@ -41,7 +41,7 @@ use crate::theme::Palette;
 use crate::world::World;
 use crate::world::eep::{self, SkyFrame, WaterFrame};
 use crate::world::env_edit::{self, Rights, SettingsDoc};
-use crate::world::env_select::{SettingsCatalog, SettingsKind};
+use crate::world::env_select::SettingsKind;
 use crate::world::inventory::Inventory;
 use egui::{RichText, Sense, Vec2};
 use glam::{Vec2 as V2, Vec3};
@@ -290,7 +290,7 @@ impl EnvEditorUi {
             );
             ui.add_space(4.0);
         }
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt(("env_panels", kind == SettingsKind::Water))
             .max_height(height - if kind == SettingsKind::Sky { 34.0 } else { 0.0 })
             .auto_shrink([false, false])
@@ -366,20 +366,21 @@ impl EnvEditorUi {
             super::menu::dropdown(&load, p, egui::PopupCloseBehavior::CloseOnClickOutside, |ui| {
                 // the switch stays open in the menu; a name closes it
                 super::environment::order_menu_row(ui, p);
-                let ranks = super::environment::list_ranks(ui.ctx(), inv);
-                let items = SettingsCatalog::items_of(inv, kind, |id| ranks.rank(id));
+                // Folderstorm: the list kept (folderstorm/settings_lists.rs)
+                let lists = crate::folderstorm::settings_lists::settings_lists(ui.ctx(), inv);
+                let items = lists.items(inv, kind);
                 if items.is_empty() {
                     ui.label(RichText::new(aurora_i18n::tr!("ui-env-editor-no-items")).size(12.0).color(p.muted));
                 }
-                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                crate::ui::scroll_area::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                     for (id, name) in items {
                         let icon = if kind == SettingsKind::Water {
                             "droplet-filled"
                         } else {
                             "sun-filled"
                         };
-                        if super::menu::item(ui, p, icon, &name) {
-                            self.request(Confirm::Load(id), out);
+                        if super::menu::item(ui, p, icon, name) {
+                            self.request(Confirm::Load(*id), out);
                         }
                     }
                 });

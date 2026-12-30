@@ -138,13 +138,13 @@ pub fn decide(
 /// - `attention`: a nearby chat line that mentions the character, or holds
 ///   one of its keywords (`World::attention`; the blocked never get there);
 /// - `blocked`: whether a resident is blocked; `sender`: who wrote the
-///   last line of a conversation.
+///   queued line of a conversation.
 pub fn collect(
     ims: &[ImMessage],
     ui_sounds: &[UiSound],
     attention: &[Attention],
     blocked: impl Fn(&Uuid) -> bool,
-    sender: impl Fn(&Uuid) -> Option<Uuid>,
+    sender: impl Fn(&ImMessage) -> Option<Uuid>,
 ) -> Vec<Incoming> {
     let mut out = Vec::new();
     for m in ims {
@@ -155,10 +155,10 @@ pub fn collect(
             ImKind::Conference => AlertEvent::Conference,
         };
         // a resident's conversation is named after them; a group's or a
-        // conference's line is its last one's
+        // conference's sender comes from the queued message
         let from = match m.kind {
             ImKind::Private => Some(m.session),
-            ImKind::Group | ImKind::Conference => sender(&m.session),
+            ImKind::Group | ImKind::Conference => sender(m),
         };
         out.push(Incoming {
             event,

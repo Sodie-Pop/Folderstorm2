@@ -1485,6 +1485,26 @@ fn one_frame_loop_preserves_fades_longer_than_its_period() {
     assert!(document.meta.ease_in + document.meta.ease_out <= document.meta.duration + 1e-6);
 }
 
+/// Folderstorm: the last frame's start plus one frame can round to just past
+/// the duration (9 frames at 22 fps): it used to panic in `f32::clamp`.
+#[test]
+fn a_loop_from_the_last_frame_is_valid_at_every_rate_and_length() {
+    let mut document = Document::new();
+    for fps in 1..=60 {
+        document.fps = fps;
+        for end in 1..=document.max_frame().min(600) {
+            document.start = 0;
+            document.end = end;
+            document.meta.duration = end as f32 / fps as f32;
+            document.meta.loop_in = document.meta.duration;
+            document.meta.loop_out = document.meta.duration;
+            document.timing();
+            let (start, end, d) = (document.meta.loop_in, document.meta.loop_out, document.meta.duration);
+            assert!(0.0 <= start && start < end && end <= d, "{fps} fps: {start} to {end} of {d}");
+        }
+    }
+}
+
 #[test]
 fn edited_loop_metadata_keeps_a_valid_loop_window() {
     let mut document = Document::new();

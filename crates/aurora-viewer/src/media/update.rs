@@ -972,16 +972,16 @@ impl MediaManager {
                     // bottom-up, i.e. GL row (y1 - 1 - k)
                     let src_row = if bottom_up { y1 - 1 - k } else { y0 + k } as usize;
                     let s = (src_row * stride + x0 as usize) * 4;
-                    let Some(src) = data.get(s..s + w as usize * 4) else {
+                    // Folderstorm: the row is copied out of the shared memory
+                    // first (aurora-media, `SharedBytes`), then BGRA to RGBA
+                    let dst = &mut self.scratch[(k * w * 4) as usize..((k + 1) * w * 4) as usize];
+                    if !data.copy_to(s, dst) {
                         ok = false;
                         break;
-                    };
-                    let dst = &mut self.scratch[(k * w * 4) as usize..((k + 1) * w * 4) as usize];
-                    for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
-                        d[0] = s[2];
-                        d[1] = s[1];
-                        d[2] = s[0];
-                        d[3] = 255;
+                    }
+                    for pixel in dst.as_chunks_mut::<4>().0 {
+                        pixel.swap(0, 2);
+                        pixel[3] = 255;
                     }
                 }
                 if ok {

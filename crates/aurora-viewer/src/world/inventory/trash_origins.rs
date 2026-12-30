@@ -76,25 +76,12 @@ impl TrashOrigins {
         let (loaded_tx, loaded) = mpsc::unbounded();
         let (writer, writes) = mpsc::unbounded::<Saved>();
         let worker = std::thread::Builder::new().name("aurora-trash-origins".into()).spawn(move || {
-            let saved = match std::fs::read(&path) {
-                Ok(bytes) => serde_json::from_slice::<Saved>(&bytes).unwrap_or_else(|error| {
-                    log::warn!("Cannot read the Trash's origins: {error}");
-                    Vec::new()
-                }),
-                Err(error) => {
-                    if error.kind() != std::io::ErrorKind::NotFound {
-                        log::warn!("Cannot read the Trash's origins: {error}");
-                    }
-                    Vec::new()
-                }
-            };
+            // Folderstorm: an unreadable file is kept, not replaced (folderstorm/small_files.rs)
+            let saved = crate::folderstorm::small_files::json::<Saved>(&path, "Trash's origins").unwrap_or_default();
             let _ = loaded_tx.send(saved);
             crate::save_retry::write_latest("Trash's origins", &writes, |saved| {
-                if let Some(parent) = path.parent() {
-                    std::fs::create_dir_all(parent)?;
-                }
                 let bytes = serde_json::to_vec(saved).map_err(std::io::Error::other)?;
-                crate::atomic_file::write(&path, &bytes)
+                crate::folderstorm::small_files::publish(&path, &bytes) // Folderstorm: was atomic_file::write
             });
         });
         match worker {

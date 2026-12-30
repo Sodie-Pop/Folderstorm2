@@ -289,24 +289,23 @@ fn config_path() -> std::path::PathBuf {
     crate::settings::config_dir().join(folderstorm_brand::SESSION_HOST_FILE)
 }
 
-/// The saved characters and stage; the defaults when there is no file or
-/// it does not read (it is then left as it is until the next change).
-fn load_config() -> Config {
-    match std::fs::read(config_path()) {
-        Ok(bytes) => serde_json::from_slice::<Config>(&bytes).unwrap_or_else(|e| {
-            log::warn!("session host: the settings file does not read ({e}), starting empty");
-            Config::default()
-        }),
-        Err(_) => Config::default(),
-    }
+/// The file's name in the log.
+const CONFIG_NAME: &str = "session host settings";
+
+/// The saved characters and stage; the defaults when there is no file. A
+/// value this build does not know (a newer one's) costs that value only,
+/// and the file is copied aside first; a file that cannot be read at all is
+/// left as it is (`folderstorm::small_files`).
+fn load_config(path: &std::path::Path) -> Config {
+    crate::folderstorm::small_files::json(path, CONFIG_NAME).unwrap_or_default()
 }
 
-fn save_config(config: &Config) {
-    let written = serde_json::to_vec_pretty(config)
-        .map_err(std::io::Error::other)
-        .and_then(|bytes| crate::atomic_file::write(&config_path(), &bytes));
-    if let Err(e) = written {
-        log::warn!("session host: the settings file was not written ({e})");
+/// A refused write is kept and tried again, and once more at the host's end
+/// (`ui::run`).
+fn save_config(path: &std::path::Path, config: &Config) {
+    match serde_json::to_vec_pretty(config) {
+        Ok(bytes) => crate::folderstorm::small_files::write(path, CONFIG_NAME, bytes),
+        Err(e) => log::warn!("session host: the settings are not encoded ({e})"),
     }
 }
 
@@ -363,7 +362,7 @@ const MAX_BAR_ASKED: usize = 32;
 impl Host {
     fn new() -> Self {
         let demo = demo();
-        let config = demo.map_or_else(load_config, Config::demo);
+        let config = demo.map_or_else(|| load_config(&config_path()), Config::demo);
         let (events_tx, events) = crossbeam_channel::unbounded();
         let mut host = Self {
             desk: Desk::new(config),
@@ -732,7 +731,7 @@ impl Host {
     fn save(&mut self) {
         self.unsaved = None;
         if !self.demo {
-            save_config(&self.desk.config());
+            save_config(&config_path(), &self.desk.config());
         }
     }
 }
@@ -819,6 +818,42 @@ mod tests {
         assert_eq!(demo_memory("warm,lots"), (None, None));
         assert_eq!(demo_memory("hibernate,512"), (Some(Waiting::Hibernation), Some(512)));
         assert_eq!(demo_memory("Hibernation"), (Some(Waiting::Hibernation), None));
+    }
+
+    /// A value of a newer build costs that value, never the characters, and
+    /// the file is copied aside before the host writes its own.
+    #[test]
+    fn an_unknown_value_in_the_host_file_keeps_the_characters() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join(folderstorm_brand::SESSION_HOST_FILE);
+        assert_eq!(load_config(&path), Config::default(), "no file: the defaults");
+        let mut value = serde_json::to_value(Config::demo(2)).expect("json");
+        value["settings_window"] = serde_json::json!({ "section": "a-newer-section" });
+        value["chat_sound"] = true.into();
+        let newer = serde_json::to_vec(&value).expect("json");
+        std::fs::write(&path, &newer).expect("written");
+        let read = load_config(&path);
+        assert_eq!(read.slots, Config::demo(2).slots);
+        assert!(read.chat_sound);
+        save_config(&path, &read);
+        assert_eq!(load_config(&path), read);
+        let kept = crate::tolerant::backup_path(&path);
+        assert_eq!(std::fs::read(kept).expect("copied aside"), newer);
+    }
+
+    /// The host's file is there but refused (a folder in its place): the
+    /// host starts empty and leaves the file alone.
+    #[test]
+    fn a_host_file_that_cannot_be_read_is_left_alone() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join(folderstorm_brand::SESSION_HOST_FILE);
+        std::fs::create_dir(&path).expect("folder");
+        assert_eq!(load_config(&path), Config::default());
+        std::fs::remove_dir(&path).expect("folder gone");
+        let characters = serde_json::to_vec(&Config::demo(3)).expect("json");
+        std::fs::write(&path, &characters).expect("written");
+        save_config(&path, &Config::default());
+        assert_eq!(std::fs::read(&path).expect("read"), characters);
     }
 
     #[test]

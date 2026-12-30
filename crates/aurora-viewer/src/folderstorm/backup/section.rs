@@ -111,6 +111,12 @@ pub trait Section: Sync {
     /// The section as it is now; None when there is nothing to write (an
     /// account's part before login).
     fn export(&self, env: &Env) -> Option<Exported>;
+    /// Whether [`Section::export`] wrote nothing because what it reads is
+    /// there and cannot be read: said to the user, who would take the
+    /// backup for a whole one.
+    fn unreadable(&self, _env: &Env) -> bool {
+        false
+    }
     /// Puts `value` back. `value` comes from a file: it is read with the
     /// feature's own tolerant reader, never trusted.
     fn import(&self, target: &mut Target, value: Value, how: &How) -> Result<Outcome, String>;

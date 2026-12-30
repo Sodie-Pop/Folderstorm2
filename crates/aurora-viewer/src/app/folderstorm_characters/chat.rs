@@ -97,6 +97,10 @@ impl App {
         if text.is_empty() {
             return SendOutcome::Refused(SendRefusal::Empty);
         }
+        // `/j` opens a window of the character's own viewer: refused, never said
+        if self.folderstorm_jump_query(&text, conversation.id().is_none()).is_some() {
+            return SendOutcome::Refused(SendRefusal::JumpBox);
+        }
         let Some(to) = conversation.id().map(uuid::Uuid::from_u128) else {
             // the chat bar's line: "/5 text" goes to its channel
             let (channel, message) = ui::chat::parse_channel(&text);

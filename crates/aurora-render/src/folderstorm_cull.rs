@@ -48,7 +48,10 @@ impl GpuCull {
         let cap = 4096.min(face_capacity(&device.limits()));
         if self.cap > cap {
             self.args = Self::make_args(device, cap);
-            self.masks = Self::make_storage(device, "cull masks", u64::from(cap) * 4);
+            // (made and announced as `prepare` does when it grows them: the
+            // renderer binds the new ones for the fades at the draw distance)
+            self.masks = device.create_buffer(&Self::masks_desc(cap));
+            self.masks_made += 1;
             self.group_data = Self::make_storage(device, "cull groups", u64::from(cap / CLASSIFY_GROUP) * BINS as u64 * 4);
             self.cap = cap;
         }
@@ -97,6 +100,7 @@ mod tests {
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
         cull.prepare(&device, &queue, faces, 8192, u32::MAX, CullFrame::zeroed());
         let grown = cull.cap();
+        let (_, made) = cull.masks();
         // nothing asked: nothing changes
         cull.folderstorm_release(&device);
         assert_eq!(cull.cap(), grown);
@@ -106,6 +110,10 @@ mod tests {
         assert_eq!(cull.sphere_cap, FIRST_SPHERES);
         if grown > first.0 {
             assert!(folderstorm_freed() > 0);
+            // a mask for every slot left, in a buffer the renderer hears of
+            let (masks, now) = cull.masks();
+            assert_eq!(masks.size(), GpuCull::masks_desc(cull.cap()).size);
+            assert_ne!(now, made, "the renderer keeps reading the old masks");
         }
         // the next frame that draws the world grows them again
         cull.prepare(&device, &queue, faces, 8192, u32::MAX, CullFrame::zeroed());

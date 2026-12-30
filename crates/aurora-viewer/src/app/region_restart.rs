@@ -8,6 +8,8 @@
 //   llwindow/llwindow.cpp, llwindow/llwindow.h
 //     Copyright (C) 2010-2013, Linden Research, Inc.
 //     originally LGPL 2.1 only
+//     with changes by PanteraPolnocy (FS:PP, no shaking, restart chat channel)
+//     and Ansariel Hiller (FS:Ansariel, optional restart alert)
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
 // Project, Inc. Translated to Rust and modified by the Aurora Viewer
 // contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
@@ -371,7 +373,9 @@ impl App {
     /// with where each leads once its asset is known.
     fn restart_landmarks(&mut self) -> Vec<Landmark> {
         let inv = &self.world.inventory;
-        if self.region_restart.landmarks.0 != Some(inv.generation) {
+        // Folderstorm: now and then while the inventory loads, not at every frame
+        let generation = crate::folderstorm::kept::list_generation(&self.egui_ctx, inv.generation);
+        if self.region_restart.landmarks.0 != Some(generation) {
             let list = inv
                 .items
                 .values()
@@ -384,7 +388,7 @@ impl App {
                     created: it.created_at,
                 })
                 .collect();
-            self.region_restart.landmarks = (Some(inv.generation), list);
+            self.region_restart.landmarks = (Some(generation), list);
         }
         let mut list = self.region_restart.landmarks.1.clone();
         // where the listed ones lead (their asset asked once)

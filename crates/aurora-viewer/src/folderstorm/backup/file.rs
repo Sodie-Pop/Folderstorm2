@@ -143,6 +143,9 @@ pub struct Backup {
     /// The files' bytes, by `<folder>/<name>`; filled off the frame
     /// ([`Backup::read_files`]) or when read.
     pub files: BTreeMap<String, Vec<u8>>,
+    /// The names of the sections left out because what they read is there
+    /// and cannot be read; empty in a backup read back.
+    pub unread: Vec<String>,
 }
 
 /// Why a file was not read.
@@ -184,6 +187,10 @@ impl Backup {
         };
         for section in sections::SECTIONS {
             let Some(mut exported) = section.export(env) else {
+                if section.unreadable(env) {
+                    log::warn!("backup: section {} cannot be read, left out", section.id());
+                    backup.unread.push(section.label());
+                }
                 continue;
             };
             let found = secrets::findings(&exported.value);

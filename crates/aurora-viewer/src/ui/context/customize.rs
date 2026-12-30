@@ -266,7 +266,8 @@ pub(super) fn radial_entries(
 
 /// Variant names are explicit presentation keys, independent of locale,
 /// object UUIDs, coordinates and changing toggle state.
-fn action_key(action: &CtxAction) -> String {
+// Folderstorm: pub(super) for Simple view
+pub(super) fn action_key(action: &CtxAction) -> String {
     let base = match action {
         CtxAction::CustomizeMenu(..) => "CustomizeMenu",
         CtxAction::SitAt(..) => "SitAt",
@@ -394,10 +395,12 @@ fn action_key(action: &CtxAction) -> String {
         CtxAction::ShowPlace(..) => "ShowPlace",
         CtxAction::OpenUrl(..) => "OpenUrl",
         CtxAction::OpenUrlExternal(..) => "OpenUrlExternal",
+        CtxAction::OpenNewWindowUrl { .. } => "OpenNewWindowUrl",
         CtxAction::AppLink(..) => "AppLink",
         CtxAction::TeleportToPlace(..) => "TeleportToPlace",
         CtxAction::TeleportToPlaceConfirmed(..) => "TeleportToPlaceConfirmed",
         CtxAction::GrantRights { .. } => "GrantRights",
+        CtxAction::SetInvisible(..) => "SetInvisible",
         CtxAction::AddFriend(..) => "AddFriend",
         CtxAction::RemoveFriend(..) => "RemoveFriend",
         CtxAction::RemoveFriends(..) => "RemoveFriends",

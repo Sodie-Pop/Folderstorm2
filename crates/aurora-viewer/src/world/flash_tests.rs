@@ -74,6 +74,7 @@ fn residents_messages_flash_the_button_except_in_do_not_disturb() {
             true,
         );
         let m = ImMessage {
+            line: w.last_im_line(session),
             kind,
             session,
             new_session: false,
@@ -102,6 +103,7 @@ fn residents_messages_flash_the_button_except_in_do_not_disturb() {
         true,
     );
     let m = ImMessage {
+        line: w.last_im_line(BOX),
         kind: ImKind::Private,
         session: BOX,
         new_session: false,

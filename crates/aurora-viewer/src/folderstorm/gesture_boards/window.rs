@@ -6,8 +6,8 @@
 
 use super::dialogs::{self, Dialog};
 use super::layout::{self, Hit, Page};
-use super::store::{Account, Board};
-use super::{Item, Kind, WINDOW, resolve};
+use super::store::{Account, Act, Board, To};
+use super::{Item, Kind, WINDOW, held, look_up, resolve};
 use crate::theme::Palette;
 use crate::ui::widgets::{self, Floater};
 use crate::world::inventory::Inventory;
@@ -19,11 +19,23 @@ use uuid::Uuid;
 /// What the window knows of the viewer.
 pub struct Facts<'a> {
     pub inv: &'a Inventory,
+    /// RLVa @showinv hides the inventory, including cached names.
+    pub no_inventory: bool,
     /// Whether a gesture (an original item id) is playing now.
     pub playing: &'a dyn Fn(Uuid) -> bool,
     /// Why gestures cannot be played now (RLVa `@sendgesture`, gestures
     /// turned off); None when they can.
-    pub gestures_blocked: Option<&'a str>,
+    pub gestures_blocked: Option<&'static str>,
+    /// The workspaces that can be applied, by name.
+    pub workspaces: &'a [String],
+    /// What greys the toolbar's commands and the landmarks.
+    pub desktop: crate::folderstorm::desktop::Facts,
+}
+
+impl Facts<'_> {
+    fn visible(&self, tile: &super::store::Tile) -> bool {
+        !self.no_inventory || !matches!(tile.act, None | Some(Act::Outfit { .. }))
+    }
 }
 
 /// What the window asks of the app.
@@ -32,6 +44,8 @@ pub enum Request {
     /// Play (or, for a gesture playing already, stop) an item: the original
     /// of a link.
     Play { original: Uuid, kind: Kind },
+    /// Do what a tile without an item does, once.
+    Do(Act),
     /// Show the item in the Inventory window.
     ShowInventory(Uuid),
     /// Load these folders of the user's inventory (dropped on the board
@@ -157,7 +171,7 @@ fn body(ui: &mut egui::Ui, p: &Palette, account: &mut Account, facts: &Facts, vi
         let search = view.search.get_or_insert_with(Search::default);
         search.focus = true;
     }
-    strip(ui, p, account, view);
+    strip(ui, p, account, view, facts.no_inventory);
     if let Some(search) = &mut view.search {
         let mut close = false;
         ui.horizontal(|ui| {
@@ -203,7 +217,7 @@ fn body(ui: &mut egui::Ui, p: &Palette, account: &mut Account, facts: &Facts, vi
 }
 
 /// The strip on top: the board shown, then search, add and options.
-fn strip(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mut View) {
+fn strip(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mut View, no_inventory: bool) {
     ui.horizontal(|ui| {
         ui.set_height(STRIP);
         let buttons = 3.0 * (20.0 + ui.spacing().item_spacing.x) + 8.0;
@@ -241,14 +255,41 @@ fn strip(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mut View)
                 })
             };
         }
-        if widgets::icon_button(ui, p, "circle-plus-filled", tr!("fs-gesture-board-add-tip"), current.is_some()) {
-            view.dialog = Some(Dialog::add());
-        }
-        options_menu(ui, p, account, view);
+        ui.add_enabled_ui(current.is_some(), |ui| {
+            widgets::icon_menu(ui, p, "circle-plus-filled", tr!("fs-gesture-board-add-tip"), |ui| {
+                if let Some(board) = current {
+                    add_menu(ui, p, board, view, no_inventory);
+                }
+            });
+        });
+        options_menu(ui, p, account, view, no_inventory);
     });
 }
 
-fn options_menu(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mut View) {
+/// What can be added to a board.
+fn add_menu(ui: &mut egui::Ui, p: &Palette, board: u32, view: &mut View, no_inventory: bool) {
+    use crate::ui::menu;
+    if !no_inventory && menu::item(ui, p, "hand-move", tr!("fs-gesture-board-add")) {
+        view.dialog = Some(Dialog::add());
+    }
+    if menu::item(ui, p, Kind::Text.icon(), tr!("fs-gesture-board-add-text")) {
+        view.dialog = Some(Dialog::new_text(board));
+    }
+    for (kind, label) in [
+        (Kind::Outfit, tr!("fs-gesture-board-add-outfit")),
+        (Kind::Workspace, tr!("fs-gesture-board-add-workspace")),
+        (Kind::Command, tr!("fs-gesture-board-add-command")),
+    ] {
+        if no_inventory && kind == Kind::Outfit {
+            continue;
+        }
+        if menu::item(ui, p, kind.icon(), label) {
+            view.dialog = Some(Dialog::choose(board, kind));
+        }
+    }
+}
+
+fn options_menu(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mut View, no_inventory: bool) {
     use crate::ui::menu;
     let current = account.current_id();
     widgets::icon_menu(ui, p, "settings-filled", tr!("fs-gesture-board-options"), |ui| {
@@ -280,9 +321,8 @@ fn options_menu(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mu
                 view.dialog = Some(Dialog::Delete(id));
             }
             menu::separator(ui, p);
-            if menu::item(ui, p, "circle-plus-filled", tr!("fs-gesture-board-add")) {
-                view.dialog = Some(Dialog::add());
-            }
+            add_menu(ui, p, id, view, no_inventory);
+            menu::separator(ui, p);
             if menu::item(ui, p, "search-filled", tr!("fs-gesture-board-find")) {
                 view.search = Some(Search {
                     focus: true,
@@ -315,6 +355,7 @@ pub(super) fn label_of(tile: &super::store::Tile, item: &Item) -> String {
     match (&tile.label, item) {
         (Some(label), _) => label.clone(),
         (None, Item::Ready { name, .. }) => name.clone(),
+        (None, Item::Gone(_)) if let Some(Act::Workspace { name }) = &tile.act => name.clone(),
         (None, _) => tr!("fs-gesture-board-unavailable").to_owned(),
     }
 }
@@ -380,12 +421,12 @@ fn paint_tile(ui: &egui::Ui, p: &Palette, rect: Rect, response: &egui::Response,
     } else {
         ink_on(p, fill)
     };
-    let sound = look.kind == Some(Kind::Sound);
-    let speaker = if sound { layout::SPEAKER } else { 0.0 };
-    if sound {
+    let mark = look.kind.and_then(Kind::mark);
+    let speaker = if mark.is_some() { layout::SPEAKER } else { 0.0 };
+    if let Some(mark) = mark {
         widgets::paint_glyph(
             painter,
-            super::SOUND_ICON,
+            mark,
             pos2(rect.right() - layout::PAD - speaker / 2.0 + 2.0, rect.center().y),
             12.0,
             ink,
@@ -419,6 +460,11 @@ fn tooltip(tile: &super::store::Tile, item: &Item, blocked: Option<&str>, board:
                     }
                 }
                 Kind::Sound => lines.push(tr!("fs-gesture-board-kind-sound").to_owned()),
+                Kind::Landmark => lines.push(tr!("fs-gesture-board-kind-landmark").to_owned()),
+                _ => lines.extend(tile.act.as_ref().map(act_line)),
+            }
+            if *kind != Kind::Gesture {
+                lines.extend(blocked.map(str::to_owned));
             }
         }
         other => {
@@ -432,21 +478,61 @@ fn tooltip(tile: &super::store::Tile, item: &Item, blocked: Option<&str>, board:
     lines.join("\n")
 }
 
+/// What a click on a tile without an item does.
+fn act_line(act: &Act) -> String {
+    match act {
+        Act::Text { to, .. } => match to {
+            To::Say => tr!("fs-gesture-board-kind-say").to_owned(),
+            To::Whisper => tr!("fs-gesture-board-kind-whisper").to_owned(),
+            To::Shout => tr!("fs-gesture-board-kind-shout").to_owned(),
+            To::Channel(channel) => tr!("fs-gesture-board-kind-channel", channel = channel.to_string()),
+        },
+        Act::Outfit { add: false, .. } => tr!("fs-gesture-board-kind-wear").to_owned(),
+        Act::Outfit { add: true, .. } => tr!("fs-gesture-board-kind-add").to_owned(),
+        Act::Workspace { .. } => tr!("fs-gesture-board-kind-workspace").to_owned(),
+        Act::Command { .. } => tr!("fs-gesture-board-kind-command").to_owned(),
+    }
+}
+
+/// What a click on `tile` asks of the app; None when it does nothing now.
+fn request(facts: &Facts, tile: &super::store::Tile, item: &Item) -> Option<Request> {
+    let Item::Ready { original, kind, .. } = item else {
+        return None;
+    };
+    if held(facts, tile, *kind).is_some() {
+        return None;
+    }
+    Some(match &tile.act {
+        Some(act) => Request::Do(act.clone()),
+        None => Request::Play {
+            original: *original,
+            kind: *kind,
+        },
+    })
+}
+
+/// The tile keeps room at its end for a mark.
+fn marked(item: &Item) -> bool {
+    matches!(item, Item::Ready { kind, .. } if kind.mark().is_some())
+}
+
 /// Sizes of the tiles of `board`, as wide as the room at most.
-fn sizes(ui: &egui::Ui, board: &Board, items: &[Item], room: Vec2) -> Vec<Vec2> {
+fn sizes(ui: &egui::Ui, board: &Board, items: &[Option<Item>], room: Vec2) -> Vec<Vec2> {
     board
         .tiles
         .iter()
         .zip(items)
         .map(|(tile, item)| {
             let size = tile.size_on(board);
-            let sound = matches!(item, Item::Ready { kind: Kind::Sound, .. });
+            let Some(item) = item else {
+                return vec2(size[0].min(room.x), size[1].min(room.y));
+            };
             let label = if board.full_names {
                 label_width(ui, &label_of(tile, item))
             } else {
                 0.0
             };
-            vec2(layout::tile_width(board, size, label, sound, room.x), size[1].min(room.y))
+            vec2(layout::tile_width(board, size, label, marked(item), room.x), size[1].min(room.y))
         })
         .collect()
 }
@@ -475,7 +561,8 @@ fn board_page(
     let Some(board) = account.board(board_id) else {
         return;
     };
-    let items: Vec<Item> = board.tiles.iter().map(|t| resolve(facts.inv, t.item)).collect();
+    // Keep the saved tile order, even while some slots must stay private.
+    let items: Vec<_> = board.tiles.iter().map(|t| facts.visible(t).then(|| look_up(facts, t))).collect();
     // the pages as if there were no footer; with more than one, the
     // footer takes its row
     let mut room = full.size();
@@ -496,7 +583,11 @@ fn board_page(
     let room_rect = Rect::from_min_size(full.min, room);
     // inventory dropped on the board (gestures and sounds, folders): added
     // where it is dropped, or at the end
-    let drop = inventory_drop(ui, p, facts.inv, room_rect);
+    let drop = if facts.no_inventory {
+        None
+    } else {
+        inventory_drop(ui, p, facts.inv, room_rect)
+    };
     let mut drop_at: Option<Option<usize>> = drop.as_ref().map(|_| None);
     let mut moved: Option<(usize, usize)> = None;
     let mut remove = None;
@@ -509,19 +600,20 @@ fn board_page(
         empty(ui, p, room_rect, tr!("fs-gesture-board-empty-tiles"));
     }
     for (index, rect) in pages.get(page).map(|pg| pg.tiles.as_slice()).unwrap_or_default() {
-        let (tile, item) = (&board.tiles[*index], &items[*index]);
         let rect = rect.translate(room_rect.min.to_vec2());
+        let Some(item) = &items[*index] else {
+            ui.put(rect, egui::Label::new(tr!("rlva-blocked")).truncate());
+            continue;
+        };
+        let tile = &board.tiles[*index];
         let response = ui.interact(rect, egui::Id::unique(("fs_gesture_board_tile", tile.id)), Sense::click_and_drag());
         let (ready_kind, original) = match item {
             Item::Ready { kind, original, .. } => (Some(*kind), Some(*original)),
             _ => (None, None),
         };
         let playing = ready_kind == Some(Kind::Gesture) && original.is_some_and(|o| (facts.playing)(o));
-        let blocked = if ready_kind == Some(Kind::Gesture) {
-            facts.gestures_blocked
-        } else {
-            None
-        };
+        let blocked = ready_kind.and_then(|kind| held(facts, tile, kind));
+        let ask = request(facts, tile, item);
         let label = label_of(tile, item);
         paint_tile(
             ui,
@@ -531,7 +623,7 @@ fn board_page(
             &Look {
                 label: &label,
                 kind: ready_kind,
-                ready: original.is_some() && blocked.is_none(),
+                ready: ask.is_some(),
                 color: tile.color,
                 playing,
                 outlined: view.flash.is_some_and(|(t, _)| t == tile.id),
@@ -561,25 +653,20 @@ fn board_page(
         if drop.is_some() && ui.rect_contains_pointer(rect) {
             drop_at = Some(Some(*index));
         }
-        if response.clicked()
-            && let (Some(original), Some(kind)) = (original, ready_kind)
-            && blocked.is_none()
-        {
-            out.push(Request::Play { original, kind });
+        if response.clicked() {
+            out.extend(ask.clone());
         }
         let tip = tooltip(tile, item, blocked, None);
         let response = response.on_hover_text(tip);
         response.context_menu(|ui| {
             use crate::ui::menu;
-            if menu::item_if(
-                ui,
-                p,
-                "player-play-filled",
-                tr!("common-play"),
-                original.is_some() && blocked.is_none(),
-            ) && let (Some(original), Some(kind)) = (original, ready_kind)
-            {
-                out.push(Request::Play { original, kind });
+            let verb = match ready_kind {
+                None | Some(Kind::Gesture | Kind::Sound) => tr!("common-play"),
+                Some(Kind::Landmark) => tr!("common-teleport"),
+                Some(_) => tr!("fs-gesture-board-run"),
+            };
+            if menu::item_if(ui, p, "player-play-filled", verb, ask.is_some()) {
+                out.extend(ask);
             }
             if menu::item(ui, p, "pencil-filled", tr!("fs-gesture-board-edit")) {
                 edit = Some(tile.id);
@@ -596,7 +683,9 @@ fn board_page(
             ) {
                 step = Some((*index, 1));
             }
-            if menu::item_if(ui, p, "eye-filled", tr!("fs-gesture-board-show-inventory"), original.is_some())
+            // (an item of the Inventory: the other tiles have none to show)
+            if tile.act.is_none()
+                && menu::item_if(ui, p, "eye-filled", tr!("fs-gesture-board-show-inventory"), original.is_some())
                 && let Some(original) = original
             {
                 out.push(Request::ShowInventory(original));
@@ -705,6 +794,20 @@ pub(super) fn add_cargo(
     out: &mut Vec<Request>,
 ) {
     use super::folders;
+    use crate::folderstorm::desktop::targets::{FolderState, outfit_state};
+    if facts.no_inventory {
+        return;
+    }
+    // an outfit dropped alone is worn from its tile; any other folder gives
+    // the gestures and sounds it holds
+    if let [id] = cargo
+        && let Some(folder) = folders::folder_of(facts.inv, *id)
+        && outfit_state(facts.inv, folder) == FolderState::Live
+    {
+        let added = account.add_act(board, Act::Outfit { folder, add: false }, at);
+        said(ctx, view, added);
+        return;
+    }
     if let [id] = cargo
         && folders::folder_of(facts.inv, *id).is_none()
     {
@@ -750,18 +853,26 @@ pub(super) fn add_dropped(
     at: Option<usize>,
 ) {
     match resolve(facts.inv, id) {
-        Item::Ready { .. } => match account.add_items(board, &[id], at) {
-            Ok(added) => {
-                if let Some(tile) = added.added.first().or(added.existing.first()) {
-                    view.flash(ctx, *tile);
-                }
-                if !added.existing.is_empty() {
-                    view.say(ctx, tr!("fs-gesture-board-already").to_owned());
-                }
-            }
-            Err(error) => view.say(ctx, error.text()),
-        },
+        Item::Ready { .. } => {
+            let added = account.add_items(board, &[id], at);
+            said(ctx, view, added);
+        }
         _ => view.say(ctx, tr!("fs-gesture-board-drop-refused").to_owned()),
+    }
+}
+
+/// Shows the tile just added, or the one that was there already.
+pub(super) fn said(ctx: &egui::Context, view: &mut View, added: Result<super::store::Added, super::store::Error>) {
+    match added {
+        Ok(added) => {
+            if let Some(tile) = added.added.first().or(added.existing.first()) {
+                view.flash(ctx, *tile);
+            }
+            if !added.existing.is_empty() {
+                view.say(ctx, tr!("fs-gesture-board-already").to_owned());
+            }
+        }
+        Err(error) => view.say(ctx, error.text()),
     }
 }
 
@@ -820,9 +931,17 @@ fn search_results(
         return;
     };
     let current = account.current_id();
-    let hits = layout::search(account, &search.text, current, account.search_current, |item| {
-        facts.inv.items.get(&item).map(|it| it.name.clone())
-    });
+    let hits = layout::search(
+        account,
+        &search.text,
+        current,
+        account.search_current,
+        |tile| facts.visible(tile),
+        |tile| match look_up(facts, tile) {
+            Item::Ready { name, .. } => Some(name),
+            _ => facts.inv.items.get(&tile.item).map(|it| it.name.clone()),
+        },
+    );
     if search.text.trim().is_empty() {
         empty(ui, p, full, tr!("fs-gesture-board-search-empty"));
         return;
@@ -836,7 +955,7 @@ fn search_results(
         .filter_map(|Hit { board, tile }| {
             let board = account.board(*board)?;
             let tile = board.tile(*tile)?;
-            Some((board, tile, resolve(facts.inv, tile.item)))
+            Some((board, tile, look_up(facts, tile)))
         })
         .collect();
     let size_of = |ui: &egui::Ui, room: Vec2| -> Vec<Vec2> {
@@ -844,13 +963,12 @@ fn search_results(
             .iter()
             .map(|(board, tile, item)| {
                 let size = tile.size_on(board);
-                let sound = matches!(item, Item::Ready { kind: Kind::Sound, .. });
                 let label = if board.full_names {
                     label_width(ui, &label_of(tile, item))
                 } else {
                     0.0
                 };
-                vec2(layout::tile_width(board, size, label, sound, room.x), size[1].min(room.y))
+                vec2(layout::tile_width(board, size, label, marked(item), room.x), size[1].min(room.y))
             })
             .collect()
     };
@@ -869,11 +987,8 @@ fn search_results(
             _ => (None, None),
         };
         let playing = kind == Some(Kind::Gesture) && original.is_some_and(|o| (facts.playing)(o));
-        let blocked = if kind == Some(Kind::Gesture) {
-            facts.gestures_blocked
-        } else {
-            None
-        };
+        let blocked = kind.and_then(|kind| held(facts, tile, kind));
+        let ask = request(facts, tile, item);
         let label = label_of(tile, item);
         paint_tile(
             ui,
@@ -883,7 +998,7 @@ fn search_results(
             &Look {
                 label: &label,
                 kind,
-                ready: original.is_some() && blocked.is_none(),
+                ready: ask.is_some(),
                 color: tile.color,
                 playing,
                 outlined: false,
@@ -892,11 +1007,8 @@ fn search_results(
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, original.is_some(), &label));
         let other = (Some(board.id) != current).then_some(board.name.as_str());
         let response = response.on_hover_text(tooltip(tile, item, blocked, other));
-        if response.clicked()
-            && let (Some(original), Some(kind)) = (original, kind)
-            && blocked.is_none()
-        {
-            out.push(Request::Play { original, kind });
+        if response.clicked() {
+            out.extend(ask);
         }
         if response.secondary_clicked() {
             chosen = Some((board.id, tile.id));

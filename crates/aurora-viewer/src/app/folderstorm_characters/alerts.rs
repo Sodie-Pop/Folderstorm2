@@ -30,15 +30,7 @@ impl App {
             &w.ui_sounds,
             &w.attention,
             |id| w.mutes.is_muted_id(id),
-            |session| {
-                w.social
-                    .ims
-                    .iter()
-                    .find(|s| s.other == *session)
-                    .and_then(|s| s.lines.back())
-                    .map(|l| l.source)
-                    .filter(|id| !id.is_nil())
-            },
+            |m| w.queued_im_line(m).map(|line| line.source).filter(|id| !id.is_nil()),
         );
         if !incoming.is_empty() {
             self.folderstorm_alerts_decide(incoming, Instant::now());
@@ -142,7 +134,7 @@ impl App {
             }
         }
         if alerts::inventory_wanted(&self.egui_ctx) {
-            let generation = self.world.inventory.generation;
+            let generation = crate::folderstorm::kept::list_generation(&self.egui_ctx, self.world.inventory.generation);
             let known = &mut self.folderstorm_characters.alerts_inventory;
             if *known != Some(generation) {
                 *known = Some(generation);

@@ -145,8 +145,10 @@ impl InventoryUi {
     /// menu, asked by the main Inventory window (which draws it whether
     /// it is open or not). The caller has checked what greys that entry;
     /// accepting checks the folder again ([`still_allowed`]).
-    pub fn folderstorm_ask_outfit(&mut self, folder: Uuid) {
-        self.outfit_ask = Some(Ask::new(folder, WearMode::ReplaceOutfit));
+    /// `add`: the question of *Add to Current Outfit* instead.
+    pub fn folderstorm_ask_outfit(&mut self, folder: Uuid, add: bool) {
+        let mode = if add { WearMode::Append } else { WearMode::ReplaceOutfit };
+        self.outfit_ask = Some(Ask::new(folder, mode));
     }
 }
 
@@ -188,16 +190,17 @@ mod tests {
     }
 
     #[test]
-    fn an_outfit_worn_from_the_desktop_is_asked_as_replace_current_outfit() {
+    fn shortcuts_ask_before_replacing_or_adding_an_outfit() {
         let outfit = Uuid::from_u128(703);
         let mut st = InventoryUi::default();
         assert!(st.outfit_ask.is_none());
-        st.folderstorm_ask_outfit(outfit);
-        // nothing is worn yet: the question waits for its answer
-        assert!(matches!(
-            st.outfit_ask.map(|ask| ask.target()),
-            Some((folder, WearMode::ReplaceOutfit)) if folder == outfit
-        ));
+        for add in [false, true] {
+            st.folderstorm_ask_outfit(outfit, add);
+            // Nothing is worn until the user answers the matching question.
+            let (folder, mode) = st.outfit_ask.take().unwrap().target();
+            assert_eq!(folder, outfit);
+            assert!(matches!((add, mode), (false, WearMode::ReplaceOutfit) | (true, WearMode::Append)));
+        }
     }
 
     #[test]

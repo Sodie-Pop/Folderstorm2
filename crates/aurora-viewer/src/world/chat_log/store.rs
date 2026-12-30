@@ -24,8 +24,9 @@
 //! lines.
 
 use super::format::{self, Entry};
+use crate::folderstorm::owed_lines::{self, OwedLines, Refused}; // Folderstorm
 use crossbeam_channel::{Receiver, Sender, TrySendError};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -91,6 +92,30 @@ pub struct SharedAppendTarget {
 enum AppendTarget {
     Exact(PathBuf),
     Shared(SharedAppendTarget),
+}
+
+/// Folderstorm: for the lines refused, whose transcripts are erased or move.
+impl AppendTarget {
+    fn is_in(&self, dir: &Path) -> bool {
+        match self {
+            AppendTarget::Exact(path) => path.parent() == Some(dir),
+            AppendTarget::Shared(shared) => shared.dir == dir,
+        }
+    }
+
+    fn follow(&mut self, from: &Path, to: &Path) {
+        if !self.is_in(from) {
+            return;
+        }
+        match self {
+            AppendTarget::Exact(path) => {
+                if let Some(name) = path.file_name() {
+                    *path = to.join(name);
+                }
+            }
+            AppendTarget::Shared(shared) => shared.dir = to.to_owned(),
+        }
+    }
 }
 
 enum Job {
@@ -368,6 +393,8 @@ impl Worker {
 struct Owed {
     files: Vec<(PathBuf, Vec<u8>)>,
     backoff: crate::save_retry::Backoff,
+    /// Folderstorm: the lines of the conversations whose write was refused.
+    lines: OwedLines<AppendTarget>,
 }
 
 impl Owed {
@@ -422,20 +449,62 @@ impl Owed {
 
     /// The next job; while files are owed, they are tried again when the
     /// wait is over, and once more when the queue closes.
-    fn next(&mut self, jobs: &Receiver<Job>) -> Option<Job> {
+    fn next(&mut self, jobs: &Receiver<Job>, lines: &mut Lines) -> Option<Job> {
         loop {
-            if self.files.is_empty() {
+            // Folderstorm: the refused lines are tried again too
+            let now = std::time::Instant::now();
+            let files = (!self.files.is_empty()).then(|| self.backoff.left(now));
+            let owed = (!self.lines.is_empty()).then(|| self.lines.left(now));
+            let Some(left) = files.into_iter().chain(owed).min() else {
                 return jobs.recv().ok();
-            }
-            match jobs.recv_timeout(self.backoff.left(std::time::Instant::now())) {
+            };
+            match jobs.recv_timeout(left) {
                 Ok(job) => return Some(job),
-                Err(crossbeam_channel::RecvTimeoutError::Timeout) => self.retry(),
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+                    let now = std::time::Instant::now();
+                    if self.backoff.due(now) {
+                        self.retry();
+                    }
+                    self.lines.retry_due(now, |target, text| lines.append(target, text));
+                }
                 Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {
                     self.retry();
+                    self.lines
+                        .retry(std::time::Instant::now(), |target, text| lines.append(target, text));
                     return None;
                 }
             }
         }
+    }
+}
+
+/// Folderstorm: what an append needs, for a new line and for one tried
+/// again.
+#[derive(Default)]
+struct Lines {
+    shared_targets: SharedTargets,
+    /// A failure is said once per run, without the file name (it is the
+    /// name of a resident or a group, and the viewer's log may be shared).
+    failed: bool,
+}
+
+impl Lines {
+    fn append(&mut self, target: &AppendTarget, text: &[u8]) -> Result<(), Refused> {
+        let Some(path) = resolve_append_target(target, &mut self.shared_targets) else {
+            return Ok(());
+        };
+        let written = append(&path, text);
+        if let Err(refused) = &written
+            && !self.failed
+        {
+            self.failed = true;
+            log::warn!(
+                "conversation transcripts: cannot write in {} ({}); the lines are kept and tried again later",
+                path.parent().unwrap_or(Path::new("")).display(),
+                refused.error
+            );
+        }
+        written
     }
 }
 
@@ -547,12 +616,9 @@ impl Worker {
 
 fn run(jobs: Receiver<Job>, loaded: Sender<Loaded>) {
     let jobs = Drained(jobs);
-    // a failure is said once per run, without the file name (it is the name
-    // of a resident or a group, and the viewer's log may be shared)
-    let mut failed = false;
     let mut owed = Owed::default();
-    let mut shared_targets = SharedTargets::default();
-    let mut next = owed.next(&jobs);
+    let mut lines = Lines::default(); // Folderstorm: was `failed` and `shared_targets`
+    let mut next = owed.next(&jobs, &mut lines);
     while let Some(job) = next.take() {
         match job {
             Job::Append { target, mut text } => {
@@ -567,16 +633,11 @@ fn run(jobs: Receiver<Job>, loaded: Sender<Loaded>) {
                         Err(_) => break,
                     }
                 }
-                if let Some(path) = resolve_append_target(&target, &mut shared_targets)
-                    && let Err(e) = append(&path, text.as_bytes())
-                    && !failed
-                {
-                    failed = true;
-                    log::warn!(
-                        "conversation transcripts: cannot write in {} ({e}); the conversations go on without it",
-                        path.parent().unwrap_or(Path::new("")).display()
-                    );
-                }
+                // Folderstorm: refused, they are kept (folderstorm/owed_lines.rs)
+                owed.lines
+                    .append(target, text.as_bytes(), std::time::Instant::now(), |target, text| {
+                        lines.append(target, text)
+                    });
             }
             Job::Tail {
                 dir,
@@ -604,18 +665,26 @@ fn run(jobs: Receiver<Job>, loaded: Sender<Loaded>) {
                 });
             }
             Job::Erase { dir, done } => {
-                shared_targets.files.clear();
+                owed.lines.forget(|target| target.is_in(&dir)); // Folderstorm
+                lines.shared_targets.files.clear();
                 let _ = done.send(erase(&dir));
             }
             Job::Move { from, to, done } => {
                 // the session publishes its log again in the new folder: a
                 // copy owed in the old one would bring the folder back
                 owed.files.retain(|(p, _)| !p.starts_with(&from));
-                shared_targets.files.clear();
-                let _ = done.send(relocate(&from, &to));
+                // Folderstorm: the refused lines go with their transcripts
+                owed.lines
+                    .retry(std::time::Instant::now(), |target, text| lines.append(target, text));
+                lines.shared_targets.files.clear();
+                let moved = relocate(&from, &to);
+                if moved.is_ok() {
+                    owed.lines.targets().for_each(|target| target.follow(&from, &to));
+                }
+                let _ = done.send(moved);
             }
             Job::Merge { source, target, done } => {
-                shared_targets.files.clear();
+                lines.shared_targets.files.clear();
                 let _ = done.send(super::import::merge_file(&source, &target));
             }
             Job::Read { path, done } => {
@@ -671,16 +740,18 @@ fn run(jobs: Receiver<Job>, loaded: Sender<Loaded>) {
             Job::Sync(done) => {
                 // the exit's flush: what is owed is tried once more first
                 owed.retry();
+                owed.lines
+                    .retry(std::time::Instant::now(), |target, text| lines.append(target, text)); // Folderstorm
                 let _ = done.send(());
             }
         }
         if next.is_none() {
-            next = owed.next(&jobs);
+            next = owed.next(&jobs, &mut lines);
         }
     }
 }
 
-fn append(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+fn append(path: &Path, bytes: &[u8]) -> Result<(), Refused> {
     let open = || std::fs::OpenOptions::new().append(true).create(true).open(path);
     let mut file = match open() {
         Ok(f) => f,
@@ -690,11 +761,11 @@ fn append(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             }
             open()?
         }
-        Err(e) => return Err(e),
+        Err(e) => return Err(e.into()),
     };
     // one write: an append-mode write lands whole at the end of the file,
     // also when another viewer appends to it
-    file.write_all(bytes)?;
+    owed_lines::write_all(&mut file, bytes)?; // Folderstorm: was file.write_all
     crate::disk_io::written(crate::disk_io::Origin::Logs, bytes.len());
     Ok(())
 }
@@ -1288,6 +1359,44 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("ok.txt")).unwrap(), b"c\n");
         assert_eq!(std::fs::read(&blocked).unwrap(), b"x");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Folderstorm: lines refused by the disk (a file where the folder
+    /// should be) are written in order once it takes them; those of an
+    /// erased transcript are not.
+    #[test]
+    fn refused_lines_are_kept_and_written_at_the_flush() {
+        let dir = temp();
+        let (jane, erased) = (dir.join("logs"), dir.join("erased"));
+        std::fs::write(&jane, b"in the way").unwrap();
+        std::fs::write(&erased, b"in the way").unwrap();
+        let w = Worker::start().unwrap();
+        w.append(jane.join("Jane Doe.txt"), "a\n".into());
+        w.append(erased.join("Bob.txt"), "x\n".into());
+        w.append(jane.join("Jane Doe.txt"), "b\n".into());
+        assert!(w.flush(Duration::from_secs(10)));
+        let answer = w.erase(erased.clone()).expect("queued");
+        assert!(answer.recv_timeout(Duration::from_secs(10)).is_ok());
+        std::fs::remove_file(&jane).unwrap();
+        std::fs::remove_file(&erased).unwrap();
+        w.append(jane.join("Jane Doe.txt"), "c\n".into());
+        assert!(w.flush(Duration::from_secs(10)));
+        assert_eq!(std::fs::read(jane.join("Jane Doe.txt")).unwrap(), b"a\nb\nc\n");
+        assert!(!erased.exists(), "erased: not written again");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Folderstorm: the refused lines of a folder that moves go to the new
+    /// one.
+    #[test]
+    fn refused_lines_follow_their_transcripts() {
+        let (from, to) = (PathBuf::from("old"), PathBuf::from("new"));
+        let mut exact = AppendTarget::Exact(from.join("Jane Doe.txt"));
+        exact.follow(&from, &to);
+        assert!(exact == AppendTarget::Exact(to.join("Jane Doe.txt")));
+        let mut other = AppendTarget::Exact(PathBuf::from("else").join("Jane Doe.txt"));
+        other.follow(&from, &to);
+        assert!(other == AppendTarget::Exact(PathBuf::from("else").join("Jane Doe.txt")));
     }
 
     #[test]
