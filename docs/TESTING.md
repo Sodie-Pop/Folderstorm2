@@ -372,6 +372,21 @@ work; a greyed entry says why; an outfit and a landmark ask first; the words
 are in Preferences › Commands, and *Jump box* is in Preferences › Shortcuts
 without a key.
 
+**Event reminders (Folderstorm2).** `AURORA_DEMO_REMINDERS=1` opens World ›
+Event reminders… with three reminders; `ring` adds one that is due, whose
+notice comes at once (*Teleport*, *Show on map*, *Dismiss*); `missed` adds two
+events that ended while the viewer was closed (one notice for both) and one
+that started 25 minutes ago:
+
+```bash
+AURORA_DEMO=1 AURORA_DEMO_REMINDERS=ring cargo run -p aurora-viewer -- --title "Test event reminders"
+AURORA_DEMO=1 AURORA_DEMO_EVENT_TIMES=1 AURORA_DEMO_SEARCH=events cargo run -p aurora-viewer -- --title "Test Remind me"
+```
+
+With the second, check by hand: *Remind me* on an event turns to *Reminder
+set*, the window lists it, a second click removes it; an event that has
+started has the button greyed, with why.
+
 **Gesture boards (Folderstorm2).** `AURORA_DEMO_GESTURE_BOARDS=1` adds a few
 gestures and sounds to the demo's inventory, seeds two boards in the demo's
 own settings ("Greetings": gestures and sounds, a label, colours, a tile of

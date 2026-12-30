@@ -74,7 +74,12 @@ const THIS_PC_AUDIO: &[&str] = &["output_device", "voice_output_device", "input_
 /// random id. A backup file is carried around and shared; keys are not.
 const THIS_PC_GIFS: &[&str] = &["giphy_key", "klipy_key", "customer_id"];
 /// The nested sections that hold settings of this PC, and those settings.
-const THIS_PC_NESTED: &[(&str, &[&str])] = &[("audio", THIS_PC_AUDIO), ("gifs", THIS_PC_GIFS)];
+const THIS_PC_NESTED: &[(&str, &[&str])] = &[
+    ("audio", THIS_PC_AUDIO),
+    ("gifs", THIS_PC_GIFS),
+    // Folderstorm: event names and locations are private to each account.
+    ("folderstorm_reminders", &["accounts"]),
+];
 
 /// Whether the path of a setting (`gifs.giphy_key`) names a setting of the
 /// login or of this PC.
@@ -329,6 +334,10 @@ impl Settings {
         self.gifs.giphy_key = current.gifs.giphy_key.clone();
         self.gifs.klipy_key = current.gifs.klipy_key.clone();
         self.gifs.customer_id = current.gifs.customer_id.clone();
+        // Folderstorm: restore the lead time and keep local reminders.
+        self.folderstorm_reminders
+            .accounts
+            .clone_from(&current.folderstorm_reminders.accounts);
         self.mfa_hash = current.mfa_hash.clone();
         self.mfa_hash_for = current.mfa_hash_for.clone();
         self.debug = current.debug;

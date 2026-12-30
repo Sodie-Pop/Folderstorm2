@@ -852,6 +852,14 @@ pub(super) fn card(
                 Data::Delivery { .. } => {
                     buttons.push((aurora_i18n::tr!("ui-notifications-show-in-inventory").into(), Response::Open, true));
                 }
+                // Folderstorm: an event reminder (folderstorm/reminders)
+                Data::FolderstormReminder { place } => {
+                    if place.is_some() {
+                        buttons.push((aurora_i18n::tr!("common-teleport-3").into(), Response::Accept, true));
+                        buttons.push((aurora_i18n::tr!("search-event-show-on-map").into(), Response::Button(0), false));
+                    }
+                    buttons.push((aurora_i18n::tr!("fs-reminder-dismiss").into(), Response::Dismiss, false));
+                }
                 // Update downloads it in the update window; once downloaded,
                 // Install opens that window, which says what installing does
                 Data::Update { ready, blocked } => {

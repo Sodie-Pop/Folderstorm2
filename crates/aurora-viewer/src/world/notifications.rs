@@ -359,6 +359,11 @@ pub enum Data {
     Complexity {
         seconds: u32,
     },
+    /// Folderstorm: an event starts soon (folderstorm/reminders): Teleport
+    /// and Show on map, for an event with a place.
+    FolderstormReminder {
+        place: Option<glam::DVec3>,
+    },
 }
 
 /// What the question of an experience shows besides the permissions.
@@ -580,6 +585,7 @@ impl Notification {
             | Data::RegionMessage { .. }
             | Data::CallingCard { .. }
             | Data::Permissions { .. }
+            | Data::FolderstormReminder { .. } // Folderstorm: event reminders
             | Data::Delivery { .. } => false,
             Data::Inventory { object, .. } => object.is_nil(),
             // closing the notice's toast declines its attachment
