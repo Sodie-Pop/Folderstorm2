@@ -68,12 +68,14 @@ fn body(ui: &mut egui::Ui, p: &Palette, list: &[Reminder], before: u16, now: i64
         }
         return;
     }
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 6.0;
-        for reminder in list {
-            row(ui, p, reminder, now, out);
-        }
-    });
+    crate::ui::scroll_area::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            for reminder in list {
+                row(ui, p, reminder, now, out);
+            }
+        });
 }
 
 fn row(ui: &mut egui::Ui, p: &Palette, r: &Reminder, now: i64, out: &mut Option<Request>) {

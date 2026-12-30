@@ -21,6 +21,36 @@ fn reminder(event: u32, start: i64) -> Reminder {
     }
 }
 
+#[test]
+fn portable_settings_only_carry_the_reminder_lead_time() {
+    use crate::settings::{Settings, backup::Backup};
+    let mut current = Settings::default();
+    for (account, event) in [(ME, 1), (ALT, 2)] {
+        current
+            .folderstorm_reminders
+            .add(account, reminder(event, NOW + 3600), NOW)
+            .unwrap();
+    }
+    current.folderstorm_reminders.before = 30;
+    let mut exported = serde_json::to_value(Backup::new(&current, None)).unwrap();
+    let section = &exported["settings"]["folderstorm_reminders"];
+    assert!(section.get("accounts").is_none());
+    assert_eq!(section["before"], 30);
+    current.folderstorm_reminders.before = 5;
+    let restore = |value: &serde_json::Value| {
+        let backup = Backup::parse(&serde_json::to_vec(value).unwrap()).unwrap();
+        let saved = backup.settings(&current).unwrap().folderstorm_reminders;
+        assert_eq!(saved.accounts, current.folderstorm_reminders.accounts);
+        saved.before
+    };
+    assert_eq!(restore(&exported), 30);
+    // Older exports may include other accounts or predate reminders entirely.
+    exported["settings"]["folderstorm_reminders"]["accounts"] = serde_json::json!({});
+    assert_eq!(restore(&exported), 30);
+    exported["settings"].as_object_mut().unwrap().remove("folderstorm_reminders");
+    assert_eq!(restore(&exported), DEFAULT_BEFORE);
+}
+
 fn events(store: &Store) -> Vec<u32> {
     store.list(ME).iter().map(|r| r.event).collect()
 }
