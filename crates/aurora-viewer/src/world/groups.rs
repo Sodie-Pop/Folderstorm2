@@ -456,6 +456,7 @@ impl World {
                 crate::ui_sound::ImKind::Conference
             },
             session,
+            line: self.last_im_line(session),
             new_session,
             mention,
         });
@@ -775,6 +776,7 @@ impl World {
             self.im_messages.push(crate::ui_sound::ImMessage {
                 kind: crate::ui_sound::ImKind::Group,
                 session: group,
+                line: None,
                 new_session: true,
                 mention: false,
             });
@@ -1117,7 +1119,6 @@ impl World {
             // Legacy Viewer (LLViewerChatterBoxInvitation does not look)
             self.groups.unsnooze(&session);
             self.info_mut(session, &inv.session_name).participants.insert(inv.from);
-            self.session_sound(session, new, &inv.message);
             // in a chat already open, this copy may be the one shown of a
             // message whose IM_SESSION_SEND copy is dropped: it raises the
             // keyword alert that copy would have (#6319)
@@ -1136,6 +1137,7 @@ impl World {
             let now = SystemTime::now();
             let l = line(inv.from_name.clone(), text, ChatKind::Im, inv.from, now);
             self.session_push(session, l, true);
+            self.session_sound(session, new, &inv.message);
             // sessionAdded with has_offline_msg
             if inv.offline && new {
                 self.log_conversation(session, true);
@@ -1255,15 +1257,15 @@ impl World {
             im.from_agent_id,
             SystemTime::now(),
         );
-        // a snoozed chat that opens again sounds as a new one
-        // (UISndNewIncomingGroupIMSession in restoreSnoozedSession)
-        self.session_sound(session, reopened, &im.message);
         // on receipt, whether or not the chat is in front (FIRE-10178); a
         // live copy was recorded above, its invitation copy then raises none
         if self.keyword_alert(im.from_agent_id, &im.from_name, &im.message, false, open) && !im.offline {
             self.session_echo_alerted(session);
         }
         self.session_push(session, l, true);
+        // a snoozed chat that opens again sounds as a new one
+        // (UISndNewIncomingGroupIMSession in restoreSnoozedSession)
+        self.session_sound(session, reopened, &im.message);
         true
     }
 }

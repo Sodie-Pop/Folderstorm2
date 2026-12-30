@@ -287,6 +287,9 @@ pub enum ImKind {
 /// which knows the IM modes and whether the conversation is in front).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImMessage {
+    /// Folderstorm: transcript token and absolute line number at receipt.
+    /// Session announcements without a resident message have no line.
+    pub line: Option<(u64, u64)>,
     pub kind: ImKind,
     pub session: Uuid,
     pub new_session: bool,
@@ -545,6 +548,7 @@ mod tests {
     fn a_mention_replaces_the_conversation_sound_once_turned_on() {
         let mut s = UiSoundSettings::default();
         let m = ImMessage {
+            line: None,
             kind: ImKind::Group,
             session: Uuid::nil(),
             new_session: false,
@@ -606,6 +610,7 @@ mod tests {
         s.set_im_plays(S::NewIncomingImSession, false);
         assert_eq!(s.im_mode, ImSoundMode::Mute);
         let m = ImMessage {
+            line: None,
             kind: ImKind::Private,
             session: Uuid::nil(),
             new_session: true,

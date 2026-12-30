@@ -25,6 +25,7 @@
 //! (session/object_cache.rs). `load` and `Snapshot::write` are the blocking
 //! halves; `snapshot` is the cheap one the session calls.
 
+use crate::folderstorm::child_index::ChildIndex;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -88,6 +89,9 @@ pub struct RegionObjectCache {
     entries: HashMap<u32, Entry>,
     /// Raw override message payload (LLSD notation) by local id.
     overrides: HashMap<u32, Arc<[u8]>>,
+    /// Folderstorm: the children of each object, for `kill`; follows every
+    /// change of `entries`.
+    children: ChildIndex,
     dirty: bool,
     /// Set by a snapshot that could not be written: the next one is taken
     /// even if nothing changed since.
@@ -112,6 +116,7 @@ impl RegionObjectCache {
             path: file_of(dir, region_id),
             entries: HashMap::new(),
             overrides: HashMap::new(),
+            children: ChildIndex::default(),
             dirty: false,
             unwritten: Arc::default(),
         }
@@ -136,6 +141,7 @@ impl RegionObjectCache {
         }
         RegionObjectCache {
             path,
+            children: ChildIndex::of(entries.iter().map(|(id, e)| (*id, &*e.data))),
             entries,
             overrides,
             dirty: false,
@@ -209,7 +215,7 @@ impl RegionObjectCache {
         }
         let same = self.entries.get(&local_id).is_some_and(|e| e.crc == crc && *e.data == *data);
         if !same {
-            self.entries.insert(
+            let replaced = self.entries.insert(
                 local_id,
                 Entry {
                     crc,
@@ -217,6 +223,11 @@ impl RegionObjectCache {
                     data: data.into(),
                 },
             );
+            // Folderstorm: the index follows
+            if let Some(replaced) = replaced {
+                self.children.remove(local_id, &replaced.data);
+            }
+            self.children.add(local_id, data);
             self.dirty = true;
         }
     }
@@ -256,6 +267,7 @@ impl RegionObjectCache {
         for id in local_ids {
             if let Some(entry) = self.entries.remove(id) {
                 changed = true;
+                self.children.remove(*id, &entry.data);
                 if crate::objects::compressed_parent(&entry.data) == Some(0) {
                     roots.push(*id);
                 }
@@ -263,14 +275,9 @@ impl RegionObjectCache {
             // (one with no entry was never written)
             self.overrides.remove(id);
         }
-        if !roots.is_empty() {
-            let children: Vec<u32> = self
-                .entries
-                .iter()
-                .filter(|(_, e)| crate::objects::compressed_parent(&e.data).is_some_and(|p| p != 0 && roots.contains(&p)))
-                .map(|(id, _)| *id)
-                .collect();
-            for id in children {
+        // Folderstorm: from the index, instead of a search of every entry
+        for root in roots {
+            for id in self.children.take(root) {
                 self.entries.remove(&id);
                 self.overrides.remove(&id);
             }
@@ -282,6 +289,7 @@ impl RegionObjectCache {
     pub fn reset(&mut self) {
         self.entries.clear();
         self.overrides.clear();
+        self.children.clear();
         self.dirty = false;
         self.unwritten.store(false, Ordering::Relaxed);
     }
@@ -360,6 +368,10 @@ impl Snapshot {
         result
     }
 }
+
+#[cfg(test)]
+#[path = "folderstorm/objcache_tests.rs"]
+mod folderstorm_tests; // Folderstorm: the index of the children against the full search
 
 #[cfg(test)]
 mod tests {

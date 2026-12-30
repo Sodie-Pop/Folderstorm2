@@ -296,19 +296,19 @@ impl App {
             self.attention.behind = !window_in_front(&g.window);
         }
         self.unread_title();
+        // Folderstorm: a hibernating character's window too
         if std::mem::take(&mut self.attention.flash)
-            && let Some(g) = &self.gfx
+            && let Some(window) = self.folderstorm_window()
         {
             #[cfg(windows)]
             {
                 log::info!("taskbar flash");
-                flash_window(&g.window);
+                flash_window(window);
             }
             #[cfg(not(windows))]
-            if flashes_here(g.window.is_minimized()) {
+            if flashes_here(window.is_minimized()) {
                 log::info!("taskbar flash");
-                g.window
-                    .request_user_attention(Some(winit::window::UserAttentionType::Informational));
+                window.request_user_attention(Some(winit::window::UserAttentionType::Informational));
             } else {
                 log::debug!("taskbar flash skipped: the window is not minimized");
             }
@@ -359,9 +359,10 @@ impl App {
         }
         for id in clicked {
             let open = self.attention.opens.iter().find(|(i, _)| *i == id).map(|(_, o)| *o);
-            if let Some(g) = &self.gfx {
-                g.window.set_minimized(false);
-                g.window.focus_window();
+            // Folderstorm: a hibernating character's window too, which wakes it
+            if let Some(window) = self.folderstorm_window() {
+                window.set_minimized(false);
+                window.focus_window();
             }
             if !matches!(self.screen, super::Screen::World) {
                 continue;

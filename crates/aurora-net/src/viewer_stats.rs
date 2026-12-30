@@ -615,6 +615,7 @@ pub async fn post(http: &reqwest::Client, url: &str, body: &Llsd) -> bool {
         .post(url)
         .header("Content-Type", "application/llsd+xml")
         .body(aurora_llsd::to_xml(body))
+        .timeout(crate::folderstorm::limits::REPLY)
         .send()
         .await;
     match sent {

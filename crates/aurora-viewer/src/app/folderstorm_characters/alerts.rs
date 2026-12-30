@@ -30,15 +30,7 @@ impl App {
             &w.ui_sounds,
             &w.attention,
             |id| w.mutes.is_muted_id(id),
-            |session| {
-                w.social
-                    .ims
-                    .iter()
-                    .find(|s| s.other == *session)
-                    .and_then(|s| s.lines.back())
-                    .map(|l| l.source)
-                    .filter(|id| !id.is_nil())
-            },
+            |m| w.queued_im_line(m).map(|line| line.source).filter(|id| !id.is_nil()),
         );
         if !incoming.is_empty() {
             self.folderstorm_alerts_decide(incoming, Instant::now());

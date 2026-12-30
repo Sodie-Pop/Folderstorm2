@@ -27,6 +27,7 @@
 
 use super::{Session, emit};
 use crate::estate::{self, EstateCommand, EstateEvent};
+use crate::folderstorm::limits; // Folderstorm: the longest wait of a request without its own limit
 use crate::types::{NetEvent, RegionHandle};
 use aurora_llsd::Llsd;
 use aurora_msg::msgs::*;
@@ -551,7 +552,7 @@ impl Session<'_> {
 
 /// GET of a capability of the window: its LLSD, None on a failure.
 async fn fetch_llsd(http: &reqwest::Client, url: &str, what: Get) -> Option<Llsd> {
-    match http.get(url).header("Accept", "application/llsd+xml").send().await {
+    match limits::get(http, url).send().await {
         Ok(r) if r.status().is_success() => crate::http_body::read(r, crate::http_body::CAPABILITY_REPLY)
             .await
             .ok()

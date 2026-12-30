@@ -53,6 +53,7 @@ impl World {
             .complete_in(super::names::NameScope::Roster, &from)
             .unwrap_or_else(|| im.from_name.clone());
         self.im_messages.push(ImMessage {
+            line: None,
             kind: ImKind::Private,
             session: from,
             new_session: true,
