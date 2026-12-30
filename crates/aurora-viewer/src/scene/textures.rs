@@ -1353,6 +1353,10 @@ impl PendingUpload {
                 trash.push(pixels);
             }
         }
+        // Folderstorm: a chain kept in memory (folderstorm_uploads.rs)
+        if let Some(kept) = self.staged.map(|mut s| s.data.take_kept()).filter(|b| !b.is_empty()) {
+            trash.push(kept);
+        }
     }
 }
 
@@ -2008,6 +2012,9 @@ fn legacy_bump_diagnostics() -> bool {
 
 #[path = "legacy_bump_stream.rs"]
 mod legacy_bump_stream;
+// Folderstorm: uploads kept in BC7, and the cache's foliage
+#[path = "folderstorm_uploads.rs"]
+mod folderstorm_uploads;
 // Folderstorm: the session host's share of the video memory
 #[path = "folderstorm_textures.rs"]
 pub(crate) mod folderstorm_memory;
@@ -5246,7 +5253,8 @@ impl TextureStreamer {
                 log::info!("textures: all uploads waiting for pages succeeded");
             }
             spent += bytes;
-            if u.staged.is_some() {
+            // Folderstorm: a BC7 chain kept in memory is a direct write.
+            if u.staged.as_ref().is_some_and(|s| !s.data.is_kept()) {
                 self.stats.uploads_staged += 1;
             } else {
                 self.stats.uploads_direct += 1;
@@ -6005,11 +6013,10 @@ fn texture_result_from(
             None => (TexelFormat::Rgba8, &mips),
         };
         if nonblocking_rgba && format == TexelFormat::Rgba8 {
-            // The frame can take the RGBA levels directly if staging is
-            // busy. BC7 blocks still need a staging region.
+            // Folderstorm: the frame still takes RGBA directly if staging is busy.
             StagedTexture::try_new(pool, chain)
         } else {
-            StagedTexture::with_format(pool, format, chain)
+            folderstorm_uploads::stage(pool, format, chain) // Folderstorm: keep BC7 if the pool is full
         }
     });
     if staged.is_some() {
@@ -6661,7 +6668,7 @@ fn cached_texture_result(id: Uuid, cached: texture_cache::Cached, pool: Option<&
     let mut mips = cached.levels;
     let &(w, h, _) = mips.first()?;
     let staged = if TexelFormat::Bc7.fits(w, h) {
-        Some(StagedTexture::with_format(pool?, TexelFormat::Bc7, &mips)?)
+        Some(folderstorm_uploads::stage(pool?, TexelFormat::Bc7, &mips)?) // Folderstorm: keep cached blocks too
     } else {
         for (width, height, data) in &mut mips {
             *data = aurora_render::bc7::decode_level(data, *width, *height)?;
@@ -6676,7 +6683,12 @@ fn cached_texture_result(id: Uuid, cached: texture_cache::Cached, pool: Option<&
         texture: Box::new(JobResult::Texture {
             id,
             discard: cached.discard,
-            mips: if staged.is_some() { Vec::new() } else { mips },
+            // Folderstorm: preserve one small RGBA level for the foliage classifier.
+            mips: if staged.is_some() {
+                folderstorm_uploads::foliage_mips(cached.alpha, &mips)
+            } else {
+                mips
+            },
             staged,
             alpha: cached.alpha,
             alpha_channel: cached.alpha_channel,

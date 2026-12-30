@@ -2348,6 +2348,7 @@ bug-toolbar-help = レポートは引き続きヘルプとログイン画面か�
 folderstorm-viewport = ワールド表示領域
 folderstorm-viewport-enable = ワールド表示領域をカスタマイズ
 folderstorm-viewport-enable-help = ３Ｄのワールドをウィンドウの一部に表示します。たとえば、複数のモニタにまたがるウィンドウの１台分です。インベントリ、地図、チャット、初期設定などのウィンドウを、ワールドを隠さずにその横に置けます。
+folderstorm-viewport-no-frame-generation = ワールドがウィンドウの一部に表示されている間、フレーム生成はオフになります。追加されるフレームがゆがむためです。
 folderstorm-viewport-left = 左の余白
 folderstorm-viewport-right = 右の余白
 folderstorm-viewport-top = 上の余白
