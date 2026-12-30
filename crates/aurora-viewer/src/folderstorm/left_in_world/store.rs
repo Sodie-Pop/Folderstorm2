@@ -13,7 +13,7 @@ use crate::world::inventory::actions as rules;
 use aurora_net::inventory::InvItem;
 use aurora_net::types::ParcelInfo;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use uuid::Uuid;
 
 /// At most this many items for an account.
@@ -132,17 +132,6 @@ impl Entry {
     pub fn position(&self) -> glam::DVec3 {
         glam::DVec3::from_array(self.place)
     }
-
-    /// `item` looks like this one, taken or returned: the same name and
-    /// creator, still no-copy, in the inventory since it was left.
-    fn matches(&self, item: &InvItem, agent: Uuid) -> bool {
-        item.created_at >= self.left - CLOCKS
-            && item.name == self.name
-            && item.creator == self.creator
-            && item.id != self.item
-            && !self.not.contains(&item.id)
-            && only_copy(item, agent)
-    }
 }
 
 /// An object the agent may not copy: rezzing it takes it out of the
@@ -193,37 +182,59 @@ impl Store {
         let Some(list) = self.accounts.get_mut(&account) else {
             return false;
         };
-        let Some(since) = list.iter().filter(|e| e.is_out()).map(|e| e.left).min() else {
-            return false;
-        };
-        let mut used: Vec<Uuid> = list
-            .iter()
-            .filter_map(|e| match e.back {
-                Back::Item(id) => Some(id),
-                _ => None,
-            })
-            .collect();
-        let mut refused = Vec::new();
-        let mut candidates: Vec<&InvItem> = Vec::new();
-        // (one pass over the inventory: most items are older than the list)
-        for item in items {
-            if list.iter().any(|e| e.item == item.id && e.is_out() && now - e.left < REFUSED) {
-                refused.push(item.id);
-            } else if item.created_at >= since - CLOCKS && item.asset_type == OBJECT {
-                candidates.push(item);
+        // Index the outstanding entries once. Even a large inventory needs
+        // just one pass, without comparing each item with the whole history.
+        let mut recent = HashSet::new();
+        let mut used = HashSet::new();
+        let mut wanted = HashSet::new();
+        let mut since = i64::MAX;
+        for entry in list.iter() {
+            match entry.back {
+                Back::No => {
+                    if now.saturating_sub(entry.left) < REFUSED {
+                        recent.insert(entry.item);
+                    }
+                    wanted.insert((entry.creator, entry.name.as_str()));
+                    since = since.min(entry.left.saturating_sub(CLOCKS));
+                }
+                Back::Item(id) => {
+                    used.insert(id);
+                }
+                Back::Said => {}
             }
         }
-        candidates.sort_by_key(|item| (item.created_at, item.id));
+        if wanted.is_empty() {
+            return false;
+        }
+        let mut refused = HashSet::new();
+        let mut candidates: HashMap<_, Vec<&InvItem>> = HashMap::new();
+        for item in items {
+            if recent.contains(&item.id) {
+                refused.insert(item.id);
+            } else if item.created_at >= since && only_copy(item, account) {
+                let key = (item.creator, item.name.as_str());
+                if wanted.contains(&key) {
+                    candidates.entry(key).or_default().push(item);
+                }
+            }
+        }
+        for group in candidates.values_mut() {
+            group.sort_unstable_by_key(|item| (item.created_at, item.id));
+        }
         let before = list.len();
         list.retain(|e| !refused.contains(&e.item));
         let mut changed = list.len() != before;
-        // several of the same thing: the first left is the first back
+        // Several of the same thing: the first left is the first back.
         for entry in list.iter_mut().rev().filter(|e| e.is_out()) {
-            let found = candidates
+            let Some(group) = candidates.get(&(entry.creator, entry.name.as_str())) else {
+                continue;
+            };
+            let first = group.partition_point(|item| item.created_at < entry.left.saturating_sub(CLOCKS));
+            let found = group[first..]
                 .iter()
-                .find(|item| !used.contains(&item.id) && entry.matches(item, account));
+                .find(|item| item.id != entry.item && !used.contains(&item.id) && !entry.not.contains(&item.id));
             if let Some(item) = found {
-                used.push(item.id);
+                used.insert(item.id);
                 entry.back = Back::Item(item.id);
                 changed = true;
             }

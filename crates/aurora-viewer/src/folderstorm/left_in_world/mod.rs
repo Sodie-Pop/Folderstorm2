@@ -1,8 +1,8 @@
 //! The guard for no-copy items: rezzing one takes it out of the inventory,
 //! and the viewer kept no trace of it.
 //!
-//! - It asks first when the land returns other people's objects ("Your only
-//!   copy. This land returns objects after 10 minutes.").
+//! - It asks first when the land returns other people's objects or its
+//!   return policy remains unknown after two seconds.
 //! - It remembers where each one was left: World › Left in-world…, with
 //!   *Teleport*, *Show on map*, and a mark once the item is back in the
 //!   inventory.

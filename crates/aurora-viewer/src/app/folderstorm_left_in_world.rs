@@ -13,8 +13,7 @@ use aurora_net::build::BuildCmd;
 use aurora_net::inventory::rez::RezInventory;
 use uuid::Uuid;
 
-/// The land under a drop is waited for this long; then it goes without a
-/// question, as it did before this guard.
+/// Ask about an unknown return policy after this long.
 const LAND_WAIT: Duration = Duration::from_secs(2);
 /// The inventory is looked at this often at most.
 const LOOK_EVERY: Duration = Duration::from_secs(3);
@@ -22,25 +21,68 @@ const LOOK_EVERY: Duration = Duration::from_secs(3);
 /// The guard's state between frames (`InventoryDrag::guard`).
 #[derive(Default)]
 pub(super) struct Guard {
-    /// The drops waiting, the one asked about first, and since when.
-    held: std::collections::VecDeque<(InventoryDrop, Box<RezInventory>, Instant)>,
-    /// The next drop was answered: it goes.
-    allowed: bool,
+    held: std::collections::VecDeque<Held>,
     /// The inventory generation last looked at, and when.
     looked: Option<(u64, Instant)>,
     seeded: bool,
 }
 
+/// A question, including its checkbox, belongs to one drop only.
+struct Held {
+    drop: InventoryDrop,
+    rez: Box<RezInventory>,
+    since: Instant,
+    question: Option<Land>,
+    never: bool,
+}
+
 impl Guard {
     /// Keeps a drop `folderstorm_holds_rez` asked to hold.
     pub(super) fn hold(&mut self, drop: InventoryDrop, rez: Box<RezInventory>) {
-        self.held.push_back((drop, rez, Instant::now()));
+        self.held.push_back(Held {
+            drop,
+            rez,
+            since: Instant::now(),
+            question: None,
+            never: false,
+        });
+    }
+
+    /// Only the drop removed here can proceed. A late parcel reply cannot
+    /// dismiss a question already on screen, and a new RLVa lock can still
+    /// cancel the rez without changing the user's warning preference.
+    pub(super) fn poll(
+        &mut self,
+        world: &World,
+        land: Land,
+        now: Instant,
+        ask: impl FnOnce(Option<u32>, &mut bool) -> Option<left::Answer>,
+    ) -> Option<(InventoryDrop, Land, bool)> {
+        let held = self.held.front_mut()?;
+        let land = held.question.unwrap_or(land);
+        let answer = match land {
+            Land::Keeps => left::Answer::Rez,
+            Land::Unknown if now.duration_since(held.since) < LAND_WAIT => return None,
+            _ => {
+                held.question = Some(land);
+                let minutes = match land {
+                    Land::Returns(minutes) => Some(minutes),
+                    _ => None,
+                };
+                ask(minutes, &mut held.never)?
+            }
+        };
+        let held = self.held.pop_front()?;
+        if answer == left::Answer::Keep || !world.rlva_can_rez(None) {
+            return None;
+        }
+        Some((held.drop, land, answer == left::Answer::RezAlways))
     }
 }
 
 /// What the land under a drop does with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Land {
+pub(super) enum Land {
     /// Not known yet.
     Unknown,
     Keeps,
@@ -60,7 +102,6 @@ impl App {
     /// land has to be asked for, or returns objects; None to go on: the
     /// item is then written in the list.
     pub(super) fn folderstorm_holds_rez(&mut self, command: &BuildCmd, consume: Option<Uuid>) -> Option<Box<RezInventory>> {
-        let allowed = std::mem::take(&mut self.inventory_drag.guard.allowed);
         let BuildCmd::RezInventory(rez) = command else {
             return None;
         };
@@ -68,7 +109,7 @@ impl App {
             return None;
         }
         let land = self.folderstorm_land_under(rez);
-        if !allowed && self.settings.folderstorm_left_in_world.warn && land != Land::Keeps {
+        if self.settings.folderstorm_left_in_world.warn && land != Land::Keeps {
             return Some(rez.clone());
         }
         self.folderstorm_note_rez(rez, land);
@@ -175,10 +216,10 @@ impl App {
 
     /// The first drop held: it goes, is asked about, or waits for its land.
     fn folderstorm_held_rez(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
-        let Some((_, rez, since)) = self.inventory_drag.guard.held.front() else {
+        let Some(held) = self.inventory_drag.guard.held.front() else {
             return;
         };
-        let (rez, waited) = (rez.clone(), since.elapsed());
+        let rez = held.rez.clone();
         // gone from the inventory, or its region left meanwhile: the drop
         // is off, and the item stays where it is
         let still = matches!(self.screen, Screen::World)
@@ -189,27 +230,23 @@ impl App {
             self.inventory_drag.guard.held.pop_front();
             return;
         }
-        let answer = match self.folderstorm_land_under(&rez) {
-            Land::Keeps => Some(left::Answer::Rez),
-            Land::Unknown => (waited >= LAND_WAIT).then_some(left::Answer::Rez),
-            Land::Returns(minutes) => left::ask(ctx, p, &rez.item.name, minutes),
-        };
-        let Some(answer) = answer else {
-            ctx.request_repaint();
+        let land = held.question.unwrap_or_else(|| self.folderstorm_land_under(&rez));
+        let guard = &mut self.inventory_drag.guard;
+        let accepted = guard.poll(&self.world, land, Instant::now(), |minutes, never| {
+            left::ask(ctx, p, rez.item.id, &rez.item.name, minutes, never)
+        });
+        let Some((drop, land, never)) = accepted else {
+            if !guard.held.is_empty() {
+                ctx.request_repaint();
+            }
             return;
         };
-        let Some((drop, ..)) = self.inventory_drag.guard.held.pop_front() else {
-            return;
-        };
-        if answer == left::Answer::RezAlways {
-            // (saved with the list, below)
+        if never {
             self.settings.folderstorm_left_in_world.warn = false;
             self.settings.save();
         }
-        if answer != left::Answer::Keep {
-            self.inventory_drag.guard.allowed = true;
-            self.apply_inventory_drop(drop);
-        }
+        self.folderstorm_note_rez(&rez, land);
+        self.queue_inventory_drop(drop);
     }
 
     /// The inventory changed since the last look: what is back in it?

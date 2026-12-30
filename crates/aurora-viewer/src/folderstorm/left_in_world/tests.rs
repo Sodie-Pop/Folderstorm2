@@ -199,6 +199,75 @@ fn a_damaged_file_loses_only_what_cannot_be_read() {
     );
 }
 
+#[test]
+fn backup_moves_preferences_but_keeps_each_accounts_history_local() {
+    use crate::settings::{Settings, backup::Backup};
+    let mut current = Settings::default();
+    current.folderstorm_left_in_world.left(ME, entry(1, "Private bed", NOW));
+    current.folderstorm_left_in_world.left(id(18), entry(2, "Private lamp", NOW));
+    let history = &current.folderstorm_left_in_world.accounts;
+    let mut saved = Settings::default();
+    saved.folderstorm_left_in_world.accounts.clone_from(history);
+    saved.folderstorm_left_in_world.warn = false;
+    saved.folderstorm_left_in_world.remember = false;
+    let bytes = Backup::new(&saved, None).to_bytes().unwrap();
+    let mut portable: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let key = "folderstorm_left_in_world";
+    assert!(portable["settings"][key].get("accounts").is_none());
+    let text = std::str::from_utf8(&bytes).unwrap();
+    assert!(!text.contains("Private bed") && !text.contains("Private lamp"));
+    let restored = Backup::parse(&bytes).unwrap().settings(&current).unwrap().folderstorm_left_in_world;
+    assert!(!restored.warn && !restored.remember);
+    assert_eq!(&restored.accounts, history);
+
+    // A backup from before the guard and one containing another PC's
+    // history must both preserve the current accounts.
+    let restore = |value: &serde_json::Value| {
+        Backup::parse(&serde_json::to_vec(value).unwrap())
+            .unwrap()
+            .settings(&current)
+            .unwrap()
+            .folderstorm_left_in_world
+            .accounts
+    };
+    portable["settings"].as_object_mut().unwrap().remove(key);
+    assert_eq!(&restore(&portable), history);
+    portable["settings"][key] = serde_json::to_value(store(vec![entry(3, "Other", NOW)])).unwrap();
+    assert_eq!(&restore(&portable), history);
+}
+
+#[test]
+fn returns_use_creation_time_then_id_and_skip_a_rejected_match() {
+    let mut oldest = entry(1, "Chair", NOW);
+    oldest.not.push(id(98));
+    let mut store = store(vec![oldest, entry(2, "Chair", NOW + 300), entry(3, "Chair", NOW + 301)]);
+    let items = [
+        object(100, "Chair", NOW + 600),
+        object(99, "Chair", NOW + 600),
+        object(98, "Chair", NOW + 60),
+        object(97, "Chair", NOW + 90),
+    ];
+    assert!(store.look(ME, items.iter(), NOW + 700));
+    let back: Vec<_> = store.list(ME).iter().rev().map(|entry| entry.back).collect();
+    assert_eq!(back, [Back::Item(id(97)), Back::Item(id(99)), Back::Item(id(100))]);
+}
+
+#[test]
+fn large_inventory_with_a_full_history() {
+    // Time the scan alone. Keep the assertion independent of machine speed.
+    let mut store = store((1..=MAX as u128).map(|n| entry(n, &format!("Item {n}"), NOW)).collect());
+    let mut items: Vec<_> = (1..=100_000).map(|n| object(100_000 + n, "Unrelated", NOW)).collect();
+    for (index, item) in items.iter_mut().step_by(200).enumerate() {
+        item.name = format!("Item {}", index + 1);
+    }
+    let start = std::time::Instant::now();
+    assert!(store.look(ME, items.iter(), NOW + 30));
+    eprintln!("100,000 inventory items, {MAX} recently rezzed objects: {:?}", start.elapsed());
+    for (index, entry) in store.list(ME).iter().rev().enumerate() {
+        assert_eq!(entry.back, Back::Item(items[index * 200].id));
+    }
+}
+
 /// The windows, drawn with the software painter.
 /// `FOLDERSTORM_TEST_CAPTURE_DIR=<folder>` keeps the pictures.
 struct Bench {
@@ -208,6 +277,8 @@ struct Bench {
     store: Store,
     hidden: bool,
     asks: bool,
+    minutes: Option<u32>,
+    never: bool,
     texts: Vec<(String, Rect)>,
     pixels: Vec<u32>,
     painter: crate::crash::software::Painter,
@@ -241,6 +312,8 @@ impl Bench {
             store,
             hidden: false,
             asks,
+            minutes: Some(240),
+            never: false,
             texts: Vec::new(),
             pixels: vec![0; SIZE[0] * SIZE[1]],
             painter: Default::default(),
@@ -274,7 +347,10 @@ impl Bench {
             };
             out = show(ui.ctx(), &p, &view).map(Out::Window);
             if asks {
-                out = ask(ui.ctx(), &p, "Carved bed", 240).map(Out::Answer);
+                out = ask(ui.ctx(), &p, id(1), "Carved bed", self.minutes, &mut self.never).map(Out::Answer);
+                if out.is_some() {
+                    self.never = false;
+                }
             }
         });
         fn collect(shape: &egui::Shape, out: &mut Vec<(String, Rect)>) {
@@ -396,12 +472,19 @@ fn the_question_names_the_item_and_escape_keeps_it() {
     // the box is empty again at the next question
     assert_eq!(bench.click(rez.center()), Some(Out::Answer(Answer::Rez)));
     assert_eq!(bench.click(keep.center()), Some(Out::Answer(Answer::Keep)));
-    let escape = |pressed| egui::Event::Key {
-        key: egui::Key::Escape,
+    let mut bench = Bench::new(Store::default(), true);
+    bench.minutes = None;
+    bench.frames(3);
+    assert!(bench.has(&tr!("fs-left-ask-unknown", name = "Carved bed")));
+    assert!(!bench.has(&duration(240)));
+    let press = |key| egui::Event::Key {
+        key,
         physical_key: None,
-        pressed,
+        pressed: true,
         repeat: false,
         modifiers: Default::default(),
     };
-    assert_eq!(bench.frame(vec![escape(true)]), Some(Out::Answer(Answer::Keep)));
+    let enter = bench.frame(vec![press(egui::Key::Enter)]).or_else(|| bench.frame(vec![]));
+    assert_eq!(enter, Some(Out::Answer(Answer::Keep)));
+    assert_eq!(bench.frame(vec![press(egui::Key::Escape)]), Some(Out::Answer(Answer::Keep)));
 }

@@ -82,13 +82,15 @@ fn body(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Option<Request>) 
         }
         ui.add_space(4.0);
     }
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 6.0;
-        // what is still out first, the last one left on top
-        for entry in list.iter().filter(|e| e.is_out()).chain(list.iter().filter(|e| !e.is_out())) {
-            row(ui, p, view, entry, out);
-        }
-    });
+    crate::ui::scroll_area::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            // what is still out first, the last one left on top
+            for entry in list.iter().filter(|e| e.is_out()).chain(list.iter().filter(|e| !e.is_out())) {
+                row(ui, p, view, entry, out);
+            }
+        });
 }
 
 fn row(ui: &mut egui::Ui, p: &Palette, view: &View, e: &Entry, out: &mut Option<Request>) {
@@ -172,20 +174,21 @@ pub enum Answer {
     Keep,
 }
 
-/// "Your only copy": before `name` goes on land that returns objects after
-/// `minutes`.
-pub fn ask(ctx: &egui::Context, p: &Palette, name: &str, minutes: u32) -> Option<Answer> {
-    let never_id = egui::Id::unique("fs_left_in_world_never");
-    let mut never = ctx.data(|d| d.get_temp::<bool>(never_id)).unwrap_or(false);
+/// Ask before moving the only copy when the land returns objects or
+/// the return policy is unknown.
+pub fn ask(ctx: &egui::Context, p: &Palette, item: Uuid, name: &str, minutes: Option<u32>, never: &mut bool) -> Option<Answer> {
     let mut answer = None;
-    let response = Modal::new(egui::Id::unique("fs_left_in_world_ask")).show(ctx, |ui| {
+    let response = Modal::new(egui::Id::unique(("fs_left_in_world_ask", item))).show(ctx, |ui| {
         ui.set_width(380.0);
         ui.label(RichText::new(tr!("fs-left-ask-title")).size(15.0).strong().color(p.ink));
         ui.add_space(6.0);
-        let text = tr!("fs-left-ask", name = name, time = duration(minutes));
+        let text = match minutes {
+            Some(minutes) => tr!("fs-left-ask", name = name, time = duration(minutes)),
+            None => tr!("fs-left-ask-unknown", name = name),
+        };
         ui.add(egui::Label::new(RichText::new(text).color(p.ink)).wrap());
         ui.add_space(8.0);
-        let _ = widgets::checkbox(ui, p, &mut never, RichText::new(tr!("fs-left-ask-never")).color(p.ink));
+        let _ = widgets::checkbox(ui, p, never, RichText::new(tr!("fs-left-ask-never")).color(p.ink));
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let size = vec2(0.0, 28.0);
@@ -193,19 +196,12 @@ pub fn ask(ctx: &egui::Context, p: &Palette, name: &str, minutes: u32) -> Option
                 answer = Some(Answer::Keep);
             }
             if widgets::action_button(ui, p, "cube", tr!("fs-left-ask-rez"), ActionKind::Flat, size).clicked() {
-                answer = Some(if never { Answer::RezAlways } else { Answer::Rez });
+                answer = Some(if *never { Answer::RezAlways } else { Answer::Rez });
             }
         });
     });
     if response.should_close() && answer.is_none() {
         answer = Some(Answer::Keep);
     }
-    ctx.data_mut(|d| {
-        if answer.is_some() {
-            d.remove::<bool>(never_id);
-        } else {
-            d.insert_temp(never_id, never);
-        }
-    });
     answer
 }

@@ -2806,7 +2806,7 @@ fs-gesture-board-error-missing = Ce tableau ou ce bouton n'existe plus.
 fs-left-title = Laissés dans le monde
 fs-left-menu = Laissés dans le monde…
 fs-left-help = Les objets sans copie que vous avez posés depuis ce viewer, et où. En poser un le retire de votre inventaire. Quand un objet de même nom et de même créateur revient, sa ligne est marquée. Cela peut être faux : corrigez avec le bouton coche. La liste reste sur cet ordinateur, pour ce compte. Elle ignore ce que vous posez avec un autre viewer.
-fs-left-warn = Demander avant d’en poser un sur un terrain qui renvoie les objets
+fs-left-warn = Demander si le terrain risque de renvoyer mon seul exemplaire
 fs-left-remember = Retenir où je les laisse
 fs-left-none = Rien pour l’instant. Un objet sans copie posé depuis votre inventaire apparaît ici, avec son emplacement.
 fs-left-clear-back = Effacer ce qui est revenu
@@ -2827,6 +2827,7 @@ fs-left-hours = { $count ->
 }
 fs-left-ask-title = C’est votre seul exemplaire
 fs-left-ask = « { $name } » est sans copie : le poser le retire de votre inventaire. Ce terrain renvoie les objets des autres après { $time }. Il devrait alors revenir dans votre dossier « Objets perdus et trouvés ».
+fs-left-ask-unknown = Poser « { $name } » retire votre seul exemplaire de l’inventaire. Impossible de vérifier si ce terrain renvoie automatiquement les objets.
 fs-left-ask-never = Ne plus demander
 fs-left-ask-keep = Le garder dans l’inventaire
 fs-left-ask-rez = Le poser quand même

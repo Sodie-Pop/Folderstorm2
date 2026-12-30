@@ -932,6 +932,11 @@ impl App {
             self.inventory_drag.guard.hold(drop, rez);
             return;
         }
+        self.queue_inventory_drop(drop);
+    }
+
+    // Folderstorm: the no-copy guard resumes here after checking RLVa again.
+    pub(super) fn queue_inventory_drop(&mut self, drop: InventoryDrop) {
         if drop.selected {
             self.build.edit_inventory_rez(&self.world);
         }
@@ -985,6 +990,11 @@ impl App {
         }
     }
 }
+
+// Folderstorm: no-copy confirmation and RLVa with prepared inventory drops.
+#[cfg(test)]
+#[path = "folderstorm_left_in_world_tests.rs"]
+mod folderstorm_left_in_world_tests;
 
 #[cfg(test)]
 mod tests {

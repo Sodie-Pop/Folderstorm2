@@ -2791,7 +2791,7 @@ fs-gesture-board-error-missing = That board or button no longer exists.
 fs-left-title = Left in-world
 fs-left-menu = Left in-world…
 fs-left-help = No-copy items you rezzed from this viewer, and where. Rezzing one takes it out of your inventory. When an item with the same name and creator comes back, its line is marked. That can be wrong: use the check button to correct it. The list is kept on this computer only, for this account. It does not know what you rezzed with another viewer.
-fs-left-warn = Ask before I rez one on land that returns objects
+fs-left-warn = Ask if the land may return my only copy
 fs-left-remember = Remember where I leave them
 fs-left-none = Nothing here yet. A no-copy item you rez from your inventory is listed here, with its place.
 fs-left-clear-back = Clear what is back
@@ -2812,6 +2812,7 @@ fs-left-hours = { $count ->
 }
 fs-left-ask-title = This is your only copy
 fs-left-ask = “{ $name }” is no-copy: rezzing it takes it out of your inventory. This land returns other people’s objects after { $time }. It should then come back to your Lost and Found folder.
+fs-left-ask-unknown = Rezzing “{ $name }” removes your only copy from inventory. We couldn’t check whether this land automatically returns objects.
 fs-left-ask-never = Do not ask again
 fs-left-ask-keep = Keep it in inventory
 fs-left-ask-rez = Rez it anyway
