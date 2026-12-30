@@ -80,11 +80,10 @@ impl<'a> Btn<'a> {
         self
     }
 
-    /// A Firestorm action Aurora does not do yet: greyed, with the tooltip
-    /// of the menus.
-    pub(super) fn not_yet(mut self) -> Self {
-        self.enabled = false;
-        self.tip = Some(menu::not_yet());
+    /// Folderstorm: what the button does, or why it is greyed (was
+    /// `not_yet`, for *Remind me* alone).
+    pub(super) fn tip(mut self, tip: &'a str) -> Self {
+        self.tip = Some(tip);
         self
     }
 
@@ -123,7 +122,7 @@ pub(super) fn pane(ui: &mut egui::Ui, p: &Palette, salt: (&str, Key), buttons: &
     // the layout also puts its spacing around the gap before the buttons
     let gaps = 8.0 + 2.0 * ui.spacing().item_spacing.y;
     let body_h = (ui.available_height() - buttons_h - gaps).max(60.0);
-    egui::ScrollArea::vertical()
+    crate::ui::scroll_area::ScrollArea::vertical()
         .id_salt(salt)
         .auto_shrink([false, false])
         .max_height(body_h)
@@ -651,13 +650,17 @@ fn event(ui: &mut egui::Ui, c: &mut Ctx, id: u32, row: Option<&Row>, actions: &m
     let (p, world) = (c.p, c.world);
     let info = world.search.events.get(&id);
     let global = info.map(|e| e.global).filter(|g| *g != DVec3::ZERO);
+    // Folderstorm: Remind me works (folderstorm/reminders)
+    let start = super::event_start(info.map_or(0, |e| e.date_utc), row.and_then(|r| r.values.first()));
+    let label = aurora_i18n::tr!("search-event-remind");
+    let remind = crate::folderstorm::reminders::look(ui.ctx(), id, info.is_some(), start, label);
     let buttons = [
         Btn::new("location-filled", aurora_i18n::tr!("common-teleport"))
             .primary()
             .enabled(global.is_some()),
         Btn::new("map", aurora_i18n::tr!("search-event-show-on-map")).enabled(global.is_some()),
-        // onBtnEventReminder: LLEventNotifier is not ported
-        Btn::new("bell-filled", aurora_i18n::tr!("search-event-remind")).not_yet(),
+        // onBtnEventReminder; Folderstorm: folderstorm/reminders
+        Btn::new(remind.icon, remind.label).enabled(remind.enabled).tip(&remind.tip),
     ];
     let clicked = pane(ui, p, ("search-event", Key::Event(id)), &buttons, |ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
@@ -712,6 +715,7 @@ fn event(ui: &mut egui::Ui, c: &mut Ctx, id: u32, row: Option<&Row>, actions: &m
     match (clicked, global) {
         (Some(0), Some(g)) => actions.push(SearchAction::Teleport(g)),
         (Some(1), Some(g)) => actions.push(SearchAction::ShowOnMap(g)),
+        (Some(2), _) => crate::folderstorm::reminders::toggle(ui.ctx(), id), // Folderstorm: Remind me
         _ => {}
     }
 }

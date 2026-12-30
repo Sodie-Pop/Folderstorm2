@@ -486,15 +486,18 @@ fn event(ui: &mut egui::Ui, c: &mut Ctx, id: u32, row_name: &str, row: Option<&R
     let (p, world) = (c.p, c.world);
     let info = world.search.events.get(&id);
     let global = info.map(|e| e.global).filter(|g| *g != DVec3::ZERO);
+    let start = super::event_start(info.map_or(0, |e| e.date_utc), row.and_then(|r| r.values.first()));
+    // Folderstorm: Remind me works (folderstorm/reminders)
+    let label = aurora_i18n::tr!("search-aurora-remind");
+    let remind = crate::folderstorm::reminders::look(ui.ctx(), id, info.is_some(), start, label);
     let buttons = [
         Btn::new("location-filled", aurora_i18n::tr!("common-teleport-3"))
             .primary()
             .enabled(global.is_some()),
         Btn::new("map", aurora_i18n::tr!("common-map")).enabled(global.is_some()),
-        // onBtnEventReminder: LLEventNotifier is not ported
-        Btn::new("bell-filled", aurora_i18n::tr!("search-aurora-remind")).not_yet(),
+        // onBtnEventReminder; Folderstorm: folderstorm/reminders
+        Btn::new(remind.icon, remind.label).enabled(remind.enabled).tip(&remind.tip),
     ];
-    let start = super::event_start(info.map_or(0, |e| e.date_utc), row.and_then(|r| r.values.first()));
     let clicked = pane(ui, p, ("aurora-search-event", Key::Event(id)), &buttons, |ui| {
         ui.spacing_mut().item_spacing.y = 5.0;
         if let Some(t) = start {
@@ -545,6 +548,7 @@ fn event(ui: &mut egui::Ui, c: &mut Ctx, id: u32, row_name: &str, row: Option<&R
     match (clicked, global) {
         (Some(0), Some(g)) => actions.push(SearchAction::Teleport(g)),
         (Some(1), Some(g)) => actions.push(SearchAction::ShowOnMap(g)),
+        (Some(2), _) => crate::folderstorm::reminders::toggle(ui.ctx(), id), // Folderstorm: Remind me
         _ => {}
     }
 }
