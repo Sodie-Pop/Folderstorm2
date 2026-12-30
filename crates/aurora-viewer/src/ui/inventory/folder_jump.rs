@@ -299,7 +299,7 @@ pub(super) fn show(ctx: &egui::Context, p: &Palette, icons: &Icons, inv: &Invent
         egui::Frame::new().fill(p.field).show(&mut list, |ui| {
             ui.set_min_height(list_height);
             ui.spacing_mut().item_spacing.y = 0.0;
-            egui::ScrollArea::vertical()
+            crate::ui::scroll_area::ScrollArea::vertical()
                 .id_salt(("inventory_folder_jump_results", st.ui_id))
                 .max_height(ui.available_height())
                 .auto_shrink([false, false])
