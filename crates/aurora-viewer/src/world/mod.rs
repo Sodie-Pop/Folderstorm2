@@ -6127,13 +6127,7 @@ impl World {
             if !im.from_name.is_empty() {
                 self.social.names.entry(im.from_agent_id).or_insert_with(|| im.from_name.clone());
             }
-            // UISndNewIncomingIMSession (by the IM mode), or UISndChatMention
-            self.im_messages.push(ImMessage {
-                kind: ImKind::Private,
-                session: im.from_agent_id,
-                new_session: !self.social.has_session(&im.from_agent_id),
-                mention: crate::ui::chat::mentions(&im.message, &self.agent_id),
-            });
+            let new_session = !self.social.has_session(&im.from_agent_id);
             // named whatever `@shownames`: an instant message is not the
             // nearby chat (process_improved_im tests nothing for it)
             let from = self
@@ -6167,6 +6161,14 @@ impl World {
             let opened = !self.chat_log.conversations.known.contains(&im.from_agent_id);
             let (line_time, line_text) = (line.time, line.text.clone());
             self.conversation_push(im.from_agent_id, line, true);
+            // UISndNewIncomingIMSession (by the IM mode), or UISndChatMention
+            self.im_messages.push(ImMessage {
+                kind: ImKind::Private,
+                session: im.from_agent_id,
+                new_session,
+                line: self.last_im_line(im.from_agent_id),
+                mention: crate::ui::chat::mentions(&im.message, &self.agent_id),
+            });
             // the Chat Service's capture and activity, offline too
             // (processNewMessage, LL viewer 26.5)
             self.direct_incoming(im.from_agent_id, line_time, &line_text, &im.message, im.offline, im.timestamp);
@@ -7159,10 +7161,23 @@ impl World {
         }
     }
 
+    // Folderstorm: several IMs can arrive before one frame or hibernation
+    // tick. History prepends and front trimming preserve absolute numbers.
+    fn last_im_line(&self, session: Uuid) -> Option<(u64, u64)> {
+        let s = self.social.ims.iter().find(|s| s.other == session)?;
+        Some((s.clock.token, s.clock.first + s.lines.len().checked_sub(1)? as u64))
+    }
+
+    pub(crate) fn queued_im_line(&self, m: &ImMessage) -> Option<&ChatLine> {
+        let (token, number) = m.line?;
+        let s = self.social.ims.iter().find(|s| s.other == m.session && s.clock.token == token)?;
+        s.lines.get(usize::try_from(number.checked_sub(s.clock.first)?).ok()?)
+    }
+
     /// The line `m` just added to its conversation, when a resident wrote
     /// it (no system lines, no objects, nothing of ours or of the blocked).
     fn resident_line(&self, m: &ImMessage) -> Option<&ChatLine> {
-        let line = self.social.ims.iter().find(|s| s.other == m.session).and_then(|s| s.lines.back())?;
+        let line = self.queued_im_line(m)?;
         (!line.source.is_nil() && line.source != self.agent_id && line.kind == ChatKind::Im && !self.mutes.is_muted_id(&line.source))
             .then_some(line)
     }

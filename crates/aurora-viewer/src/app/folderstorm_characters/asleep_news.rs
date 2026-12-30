@@ -89,11 +89,15 @@ mod tests {
     }
 
     fn message_arrives(world: &mut World, text: &str) {
+        receive(world, 0, text);
+    }
+
+    fn receive(world: &mut World, dialog: u8, text: &str) {
         world.apply(NetEvent::InstantMessage(aurora_net::InstantMessage {
             from_agent_id: JANE,
             from_name: "Jane Doe".into(),
             to_agent_id: world.agent_id,
-            dialog: 0,
+            dialog,
             session_id: uuid::Uuid::from_u128(3),
             message: text.into(),
             offline: false,
@@ -101,6 +105,29 @@ mod tests {
             binary_bucket: Vec::new(),
             timestamp: 0,
         }));
+    }
+
+    #[test]
+    fn a_group_mention_survives_another_message_in_the_same_tick() {
+        use crate::world::groups::dialog::SESSION_SEND;
+        let mut world = world();
+        let session = uuid::Uuid::from_u128(3);
+        world.groups.sessions.entry(session).or_default().group = true;
+        let mention = format!("hi secondlife:///app/agent/{}/mention", world.agent_id);
+        receive(&mut world, SESSION_SEND, &mention);
+        receive(&mut world, SESSION_SEND, "ordinary chat");
+        assert!(tell_messages(&mut world, &[]));
+        let mut messages = world
+            .attention
+            .iter()
+            .filter(|a| matches!(a.cause, Cause::Mention | Cause::Message));
+        let first = messages.next().unwrap();
+        assert_eq!(first.cause, Cause::Mention);
+        assert!(first.notice.as_ref().unwrap().body.contains(&mention));
+        let second = messages.next().unwrap();
+        assert_eq!(second.cause, Cause::Message);
+        assert!(second.notice.is_none());
+        assert!(messages.next().is_none());
     }
 
     #[test]

@@ -54,6 +54,7 @@ fn receive(w: &mut World, session: Uuid, from: Uuid, text: &str, kind: ImKind, i
         true,
     );
     let m = ImMessage {
+        line: w.last_im_line(session),
         kind,
         session,
         new_session: false,

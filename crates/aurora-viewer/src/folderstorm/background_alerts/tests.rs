@@ -227,24 +227,28 @@ fn the_frame_s_events_are_read_from_what_the_world_recorded() {
     let conference = id(30);
     let ims = [
         ImMessage {
+            line: None,
             kind: ImKind::Private,
             session: alice,
             new_session: true,
             mention: false,
         },
         ImMessage {
+            line: None,
             kind: ImKind::Private,
             session: alice,
             new_session: false,
             mention: false,
         },
         ImMessage {
+            line: None,
             kind: ImKind::Group,
             session: group,
             new_session: false,
             mention: false,
         },
         ImMessage {
+            line: None,
             kind: ImKind::Conference,
             session: conference,
             new_session: true,
@@ -262,7 +266,7 @@ fn the_frame_s_events_are_read_from_what_the_world_recorded() {
     };
     // the group's last line is by someone blocked
     let blocked = |who: &Uuid| *who == id(99);
-    let sender = |session: &Uuid| (*session == group).then_some(id(99)).or(Some(id(50)));
+    let sender = |m: &ImMessage| (m.session == group).then_some(id(99)).or(Some(id(50)));
     let got = collect(&ims, &sounds, std::slice::from_ref(&mention), blocked, sender);
     let events: Vec<(AlertEvent, Option<Uuid>, bool)> = got.iter().map(|i| (i.event, i.session, i.sender_blocked)).collect();
     assert_eq!(
