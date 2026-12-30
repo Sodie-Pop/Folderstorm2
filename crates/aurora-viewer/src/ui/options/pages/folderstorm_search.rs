@@ -54,6 +54,9 @@ pub(super) fn shortcut_link<'c, 'a>(cx: &'c mut Cx<'a>, action: Action) -> &'c m
 pub(super) fn shortcut(cx: &mut Cx, action: Action) {
     use crate::folderstorm::keys::Key;
     match action {
+        Action::Folderstorm(Key::JumpBox) => {
+            words(cx, &["fs-search-jump"]);
+        }
         Action::Folderstorm(Key::DesktopShortcuts | Key::DesktopFocus) => {
             words(cx, &["fs-search-desktop"]);
         }
@@ -81,6 +84,7 @@ mod tests {
         "fs-search-viewport",
         "fs-search-desktop",
         "fs-search-taskbar",
+        "fs-search-jump",
         "fs-search-photo",
         "fs-search-layouts",
         "fs-search-layouts-list",

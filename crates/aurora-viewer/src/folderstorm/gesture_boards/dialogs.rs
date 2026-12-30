@@ -502,7 +502,7 @@ fn add(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts, v
             })
             .collect();
         let row_height = 22.0;
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .max_height(260.0)
             .auto_shrink([false, false])
             .show_rows(ui, row_height, rows.len(), |ui, range| {
