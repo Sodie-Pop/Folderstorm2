@@ -396,7 +396,7 @@ fn the_receipt_notice_names_the_failed_files() {
     assert!(!clean.contains("Broken"));
 }
 
-// --- the uploader's confirmation dialog, drawn ---
+// --- the uploader's inline confirmation, drawn ---
 
 fn texture(path: &str, folders: &[&str]) -> crate::imports::Entry {
     let mut entry = crate::imports::Entry::new(
@@ -424,6 +424,7 @@ fn confirm_texts(published: Option<Context>) -> Vec<String> {
     let mut imports = crate::imports::Imports::default();
     imports.entries = vec![texture("Cover.png", &["Kit"]), texture("Wood.png", &["Kit", "Fabrics"])];
     imports.demo_started = true;
+    assert!(imports.open_folder_import(&ctx));
     imports.confirm = true;
     let mut prefs = crate::imports::Preferences::default();
     let mut texts = Vec::new();
@@ -462,7 +463,7 @@ fn the_uploader_s_confirmation_shows_the_folder_upload_block_only_for_a_folder_u
         },
     };
     let texts = confirm_texts(Some(context));
-    let price = aurora_i18n::tr!("import-confirm-price", cost = 20);
+    let price = aurora_i18n::tr!("import-pay-question", cost = 20, count = 2);
     assert!(texts.contains(&price), "the uploader's total stays: {texts:?}");
     let files = aurora_i18n::tr!("fs-folder-upload-files", files = 2, folders = 2);
     assert!(texts.contains(&files), "{texts:?}");

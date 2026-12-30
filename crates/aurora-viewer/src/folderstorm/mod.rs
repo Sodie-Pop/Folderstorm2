@@ -18,5 +18,6 @@ pub mod margin_pointer;
 pub mod photo_viewport;
 pub mod pick_picture;
 pub mod rez_overrides;
+pub mod simple_view;
 pub mod viewport;
 pub mod workspaces;

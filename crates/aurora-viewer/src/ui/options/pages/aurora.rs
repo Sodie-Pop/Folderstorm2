@@ -192,6 +192,10 @@ pub fn page(cx: &mut Cx, tab: usize) {
     use aurora_i18n::tr;
     let aurora = tr!("ui-options-aurora-about-land-aurora");
     let classic = tr!("ui-options-aurora-about-land-classic");
+    // Folderstorm: Simple view's switch
+    if tab == 0 {
+        super::folderstorm_simple_view::group(cx);
+    }
     match tab {
         0 => cx.group(tr!("ui-options-aurora-redrawn-windows"), |cx| {
             cx.wide().choice(

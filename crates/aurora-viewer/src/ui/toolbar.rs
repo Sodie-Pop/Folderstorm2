@@ -1134,6 +1134,10 @@ impl ToolbarUi {
     /// maintainers, 2026-12-02).
     pub(crate) fn interface_edit_menu(&mut self, ui: &mut egui::Ui, p: &Palette, command: Option<&str>) {
         native_context::mark_footer(ui);
+        // Folderstorm: Simple view offers the full viewer in their place
+        if crate::folderstorm::simple_view::menu::bar_menu_item(ui, p) {
+            return;
+        }
         // the lock as saved: the frame's is set aside while customizing
         let locked = Self::lock_shown(ui.ctx(), appearance::settings(ui.ctx()).locked);
         // no filled open lock among the Tabler icons: the outline one

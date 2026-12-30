@@ -5,6 +5,9 @@
 //   llprimitive/lllslconstants.h, llinventory/lltransactiontypes.h
 //     Copyright (C) 2010, Linden Research, Inc.
 //     originally LGPL 2.1 only
+//     with changes by Ansariel Hiller (FS:Ansariel, last amount paid, no
+//     confirmation to pay oneself, pay message under @sendim and payment
+//     confirmation)
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
 // Project, Inc. Translated to Rust and modified by the Aurora Viewer
 // contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
@@ -558,6 +561,10 @@ impl PayUi {
                                 .strong()
                                 .color(p.amber),
                         );
+                        // Folderstorm: Simple view says why it asks
+                        if crate::folderstorm::simple_view::pay::why(ui, p) {
+                            return;
+                        }
                         ui.label(
                             RichText::new(aurora_i18n::tr!("ui-pay-confirm-help", amount = money(threshold)))
                                 .size(11.5)
@@ -565,6 +572,7 @@ impl PayUi {
                         );
                     });
                 });
+                crate::folderstorm::simple_view::pay::dont_ask(ui, p); // Folderstorm: Simple view
                 match widgets::dialog_buttons(
                     ui,
                     p,
@@ -700,6 +708,7 @@ impl PayUi {
             self.give(amount, world, actions);
         }
         if !open || close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) && ctx.memory(|m| m.focused().is_none()) {
+            widgets::closed_by_user(ctx, "pay");
             self.payee = None;
         }
     }
@@ -804,6 +813,7 @@ impl PayUi {
                         ui,
                         RichText::new(aurora_i18n::tr!("ui-pay-confirm", amount = money(value), name = name.clone())).color(p.ink),
                     );
+                    crate::folderstorm::simple_view::pay::dont_ask(ui, p); // Folderstorm: Simple view
                     widgets::dialog_buttons(
                         ui,
                         p,
@@ -1061,6 +1071,7 @@ impl PayUi {
                             .color(p.amber),
                     );
                 });
+                crate::folderstorm::simple_view::pay::dont_ask(ui, p); // Folderstorm: Simple view
                 match widgets::dialog_buttons(
                     ui,
                     p,
@@ -1181,6 +1192,7 @@ impl PayUi {
             }
         });
         if !open || close {
+            widgets::closed_by_user(ctx, "object_payment");
             state.dialog = None;
             state.paid = None;
             self.object_window = None;
@@ -1208,6 +1220,7 @@ impl PayUi {
                     ui,
                     RichText::new(aurora_i18n::tr!("ui-pay-confirm", amount = money(amount), name = name)).color(p.ink),
                 );
+                crate::folderstorm::simple_view::pay::dont_ask(ui, p); // Folderstorm: Simple view
                 widgets::dialog_buttons(
                     ui,
                     p,
