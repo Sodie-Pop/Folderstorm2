@@ -450,6 +450,16 @@ fn enter_picks_the_first_answer() {
     assert!(!bench.is_open());
 }
 
+#[test]
+fn enter_uses_the_edit_in_its_own_frame() {
+    for edit in [Event::Text("x".into()), Event::Paste("x".into())] {
+        let mut bench = Bench::new();
+        bench.open("midday");
+        let picked = bench.frame(vec![edit, key(Key::Enter, true)]);
+        assert_eq!(picked, Some(Target::Preferences("middayx".into())));
+    }
+}
+
 /// The Enter that sent `/j midday`, still held down, picks nothing.
 #[test]
 fn a_held_enter_picks_nothing() {

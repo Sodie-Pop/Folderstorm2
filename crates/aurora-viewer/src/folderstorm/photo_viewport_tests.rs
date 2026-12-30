@@ -179,6 +179,7 @@ fn viewfinder_layout(area: Option<Rect>, pointer: Pos2) -> (Vec<(&'static str, R
             preview: None,
             busy: None,
             message: None,
+            message_seq: 0,
             last_saved: None,
             gallery: &[],
             reel: None,

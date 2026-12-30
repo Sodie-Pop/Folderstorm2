@@ -232,7 +232,7 @@ fn body(ui: &mut egui::Ui, p: &Palette, entries: &Arc<Vec<Entry>>, st: &mut Stat
     let field = field_id();
     let ctx = ui.ctx().clone();
     let (mut close, mut reveal) = (false, false);
-    let mut picked = None;
+    let mut enter = false;
     let (mut shown, mut total) = lines(&ctx, entries, &st.typed);
     let place = |st: &State, shown: &[Entry]| {
         st.chosen
@@ -246,10 +246,9 @@ fn body(ui: &mut egui::Ui, p: &Palette, entries: &Arc<Vec<Entry>>, st: &mut Stat
     if ui.memory(|m| m.has_focus(field)) {
         let none = egui::Modifiers::NONE;
         let (down, up) = ui.input_mut(|i| (i.consume_key(none, egui::Key::ArrowDown), i.consume_key(none, egui::Key::ArrowUp)));
-        let enter = take_enter(ui);
-        let mut at = place(st, &shown);
+        enter = take_enter(ui);
         if down || up {
-            at = pick::step(shown.len(), at, down);
+            let at = pick::step(shown.len(), place(st, &shown), down);
             st.chosen = at.map(|at| shown[at].target.clone());
             st.refused = None;
             reveal = true;
@@ -260,9 +259,6 @@ fn body(ui: &mut egui::Ui, p: &Palette, entries: &Arc<Vec<Entry>>, st: &mut Stat
                 m.request_focus(field);
                 m.move_focus(egui::FocusDirection::None);
             });
-        }
-        if enter {
-            picked = at.map(|at| shown[at].clone());
         }
     }
     let width = ui.available_width();
@@ -294,6 +290,8 @@ fn body(ui: &mut egui::Ui, p: &Palette, entries: &Arc<Vec<Entry>>, st: &mut Stat
         (shown, total) = lines(&ctx, entries, &st.typed);
     }
     let at = place(st, &shown);
+    // The field may just have consumed text or a paste in the same frame as Enter.
+    let mut picked = at.filter(|_| enter).map(|at| shown[at].clone());
     ui.add_space(4.0);
     let (mut above, foot) = widgets::above_footer(ui);
     above.vertical(|ui| {
@@ -305,7 +303,7 @@ fn body(ui: &mut egui::Ui, p: &Palette, entries: &Arc<Vec<Entry>>, st: &mut Stat
         if st.typed.trim().is_empty() {
             ui.label(egui::RichText::new(tr!("fs-jump-recent").to_uppercase()).size(10.5).color(p.muted));
         }
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt("fs-jump-box-list")
             .auto_shrink([false, false])
             .show(ui, |ui| {
