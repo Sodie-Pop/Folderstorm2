@@ -321,6 +321,7 @@ impl Scene {
             let p = o.extra.flexible.unwrap_or(crate::build::edits::FLEX_DEFAULT);
             let g = self.gpu.get(idx)?;
             let key = g.geom.filter(|k| matches!(k, GeomKey::Flexible { .. }))?;
+            // Folderstorm: compare against the bounds of the mesh currently on the GPU.
             let Some(GeomState::Ready(geom)) = self.geoms.get(&key).map(|e| &e.state) else {
                 return None;
             };

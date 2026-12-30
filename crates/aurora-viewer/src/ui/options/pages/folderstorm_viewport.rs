@@ -78,8 +78,8 @@ pub(super) fn group(cx: &mut Cx) {
                 &field!(folderstorm_viewport.photo_whole_window),
             );
         });
-        // (the renderer: `Renderer::fg_on`, and FSR's beside it)
-        if !off && (cx.s.fsr_fg || aurora_render::dlss_fg_wanted(cx.s.dlss_fg)) {
+        // The renderer suspends all three interpolation paths for a partial viewport.
+        if !off && (cx.s.fsr_fg || aurora_render::dlss_fg_wanted(cx.s.dlss_fg) || aurora_render::metalfx_fg_wanted(cx.s.metalfx_fg)) {
             cx.note(tr!("folderstorm-viewport-no-frame-generation"));
         }
         // the rest only matters while the world leaves room around it

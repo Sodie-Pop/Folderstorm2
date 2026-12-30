@@ -2,13 +2,12 @@
 //! (`folderstorm/reviews/rendering-frame-time.md`, findings 1 and 13).
 //! A child of `textures.rs` (one `#[path]` line there).
 
-use super::texture_cache::Cached;
 use super::{AlphaKind, StagedTexture, StagingPool, TexelFormat};
 
 /// The staged chain of a texture. Without room in the pool, BC7 blocks are
 /// kept as they are for the main thread (`folderstorm_kept`), and RGBA8
 /// levels left to the caller (None), which has them already.
-pub(super) fn stage(pool: &StagingPool, format: TexelFormat, levels: &[(u32, u32, &[u8])]) -> Option<StagedTexture> {
+pub(super) fn stage(pool: &StagingPool, format: TexelFormat, levels: &[(u32, u32, Vec<u8>)]) -> Option<StagedTexture> {
     match format {
         TexelFormat::Bc7 => StagedTexture::staged_or_kept(pool, format, levels),
         _ => StagedTexture::with_format(pool, format, levels),
@@ -19,11 +18,11 @@ pub(super) fn stage(pool: &StagingPool, format: TexelFormat, levels: &[(u32, u32
 /// classifier reads at the upload (`jobs::classify_foliage`), as RGBA8 like
 /// the levels a decode keeps. Without it a texture seen again was never
 /// taken as foliage. Nothing for an opaque one: it has no holes to look at.
-pub(super) fn foliage_mips(cached: &Cached) -> Vec<(u32, u32, Vec<u8>)> {
-    if cached.alpha == AlphaKind::Opaque {
+pub(super) fn foliage_mips(alpha: AlphaKind, levels: &[(u32, u32, Vec<u8>)]) -> Vec<(u32, u32, Vec<u8>)> {
+    if alpha == AlphaKind::Opaque {
         return Vec::new();
     }
-    super::super::jobs::foliage_level(&cached.levels)
+    super::super::jobs::foliage_level(levels)
         .map(|(px, w, h)| (w, h, px))
         .into_iter()
         .collect()
@@ -31,7 +30,7 @@ pub(super) fn foliage_mips(cached: &Cached) -> Vec<(u32, u32, Vec<u8>)> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::texture_cache;
+    use super::super::{CacheRead, JobResult, TextureStreamer, read_job, tests::entry, texture_cache, texture_result_from};
     use super::*;
     use uuid::Uuid;
 
@@ -47,21 +46,8 @@ mod tests {
         };
         let rgba: Vec<u8> = (0..256 * 256).flat_map(|i| leaf(i % 256 / 4 + i / 256 / 4)).collect();
         let mips = aurora_render::build_mips(256, 256, rgba, 16);
-        let cached = |alpha| Cached {
-            info: aurora_assets::J2kInfo {
-                width: 256,
-                height: 256,
-                components: 4,
-                levels: 5,
-            },
-            finest: 0,
-            discard: 0,
-            alpha,
-            alpha_channel: true,
-            pick_mask: None,
-            levels: aurora_render::bc7::encode_chain(&mips, true).expect("compressible"),
-        };
-        let kept = foliage_mips(&cached(AlphaKind::Mask));
+        let blocks = aurora_render::bc7::encode_chain(&mips, true).expect("compressible");
+        let kept = foliage_mips(AlphaKind::Mask, &blocks);
         // one level, of 64 px or less, as RGBA8 like those a decode keeps
         assert_eq!(
             kept.iter().map(|m| (m.0, m.1, m.2.len())).collect::<Vec<_>>(),
@@ -69,16 +55,14 @@ mod tests {
         );
         let (px, w, h) = super::super::super::jobs::foliage_level(&kept).expect("a level");
         assert!(super::super::super::jobs::classify_foliage(&px, w, h));
-        assert!(foliage_mips(&cached(AlphaKind::Opaque)).is_empty());
+        assert!(foliage_mips(AlphaKind::Opaque, &blocks).is_empty());
     }
 
-    /// The whole way of a texture seen again: its file, the job, the upload's
-    /// levels (without a pool the job answers with the JPEG 2000 data).
+    /// The foliage level retains its alpha when read from the sealed cache.
     #[test]
     fn folderstorm_a_cached_chain_reads_back_with_its_alpha_class() {
-        let dir = std::env::temp_dir().join(format!("folderstorm-uploads-{}", Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).expect("test folder");
-        let path = dir.join("leaf.bc7");
+        let dir = tempfile::tempdir().expect("test folder");
+        let path = dir.path().join("leaf.bc7");
         let mips = aurora_render::build_mips(128, 128, [60, 110, 30, 200].repeat(128 * 128), 16);
         let blocks = aurora_render::bc7::encode_chain(&mips, true).expect("compressible");
         let meta = texture_cache::Meta {
@@ -92,13 +76,12 @@ mod tests {
             alpha: AlphaKind::Blend,
             alpha_channel: true,
         };
-        std::fs::write(&path, texture_cache::encode(&meta, None, &blocks).expect("file")).expect("written");
+        crate::cache::write(&path, &texture_cache::encode(&meta, None, &blocks).expect("file")).expect("written");
         let read = texture_cache::read(&path, 1);
-        std::fs::remove_dir_all(&dir).expect("removed");
         let Some(texture_cache::Transcoded::Bc7(cached)) = read else {
             panic!("not read back");
         };
-        let kept = foliage_mips(&cached);
+        let kept = foliage_mips(cached.alpha, &cached.levels);
         assert_eq!((kept.len(), kept[0].0), (1, 64));
         assert!(kept[0].2.chunks(4).all(|p| p[3].abs_diff(200) <= 2), "the alpha of the blocks");
     }
@@ -109,19 +92,13 @@ mod tests {
     #[ignore]
     fn folderstorm_uploads_keep_the_blocks_when_the_pool_is_full() {
         use aurora_render::wgpu;
-        /// (wgpu's answers are ready at once on a computer)
-        fn now<T>(f: impl Future<Output = T>) -> T {
-            match std::pin::pin!(f).poll(&mut std::task::Context::from_waker(std::task::Waker::noop())) {
-                std::task::Poll::Ready(v) => v,
-                std::task::Poll::Pending => panic!("not ready"),
-            }
-        }
+        use futures_lite::future::block_on;
         let instance = wgpu::Instance::default();
-        let Ok(adapter) = now(instance.request_adapter(&Default::default())) else {
+        let Ok(adapter) = block_on(instance.request_adapter(&Default::default())) else {
             eprintln!("no GPU adapter: skipped");
             return;
         };
-        let (device, _queue) = now(adapter.request_device(&Default::default())).expect("GPU device");
+        let (device, _queue) = block_on(adapter.request_device(&Default::default())).expect("GPU device");
         let pool = StagingPool::new(&device, true);
         let mut held = Vec::new();
         while let Some(s) = pool.try_stage(pool.max_region_bytes(), |_| {}) {
@@ -129,9 +106,9 @@ mod tests {
         }
         assert!(!held.is_empty());
 
-        let dir = std::env::temp_dir().join(format!("folderstorm-full-pool-{}", Uuid::new_v4()));
+        let dir = tempfile::tempdir().expect("test folder");
         let id = Uuid::from_u128(0xf0);
-        let path = super::super::TextureStreamer::transcoded_path(&dir, &id);
+        let path = TextureStreamer::transcoded_path(dir.path(), &id);
         std::fs::create_dir_all(path.parent().expect("a folder")).expect("test folder");
         let mips = aurora_render::build_mips(256, 256, [60, 110, 30, 200].repeat(256 * 256), 16);
         let blocks = aurora_render::bc7::encode_chain(&mips, true).expect("compressible");
@@ -146,13 +123,13 @@ mod tests {
             alpha: AlphaKind::Blend,
             alpha_channel: true,
         };
-        std::fs::write(&path, texture_cache::encode(&meta, None, &blocks).expect("file")).expect("written");
-        let result = super::super::read_job(&dir, id, 0, true, Some(&pool));
-        std::fs::remove_dir_all(&dir).expect("removed");
-        let super::super::JobResult::TextureTranscoded { texture, .. } = result else {
+        crate::cache::write(&path, &texture_cache::encode(&meta, None, &blocks).expect("file")).expect("written");
+        let request = CacheRead::new(id, 0, true, &entry(None, 256.0));
+        let result = read_job(dir.path(), &request, Some(&pool));
+        let JobResult::TextureTranscoded { texture, .. } = result else {
             panic!("not taken from the compressed cache");
         };
-        let super::super::JobResult::Texture { staged, mips: small, .. } = *texture else {
+        let JobResult::Texture { staged, mips: small, .. } = *texture else {
             panic!("not a texture");
         };
         let staged = staged.expect("a chain");
@@ -160,10 +137,23 @@ mod tests {
         assert_eq!(staged.levels.len(), blocks.len());
         assert_eq!(small.len(), 1, "the foliage classifier's level");
 
-        // the same with a texture just decoded; RGBA8 is left as it was
-        let levels: Vec<(u32, u32, &[u8])> = blocks.iter().map(|(w, h, d)| (*w, *h, d.as_slice())).collect();
-        assert!(stage(&pool, TexelFormat::Bc7, &levels).expect("a chain").data.is_kept());
-        let levels: Vec<(u32, u32, &[u8])> = mips.iter().map(|(w, h, d)| (*w, *h, d.as_slice())).collect();
-        assert!(stage(&pool, TexelFormat::Rgba8, &levels).is_none());
+        // Fresh decodes must take the same BC7 fallback. With RGBA, the
+        // nonblocking path still hands all the pixels to the frame.
+        let decode = |compressed| texture_result_from(id, 0, mips.clone(), compressed, (meta.alpha, true), None, Some(&pool), None, true);
+        let JobResult::Texture { staged: Some(kept), .. } = decode(Some(blocks)) else {
+            panic!("expected a compressed upload");
+        };
+        assert_eq!(kept.format, TexelFormat::Bc7);
+        assert!(kept.data.is_kept());
+        assert_eq!(kept.bytes(), staged.bytes());
+        let JobResult::Texture {
+            staged: None,
+            mips: direct,
+            ..
+        } = decode(None)
+        else {
+            panic!("expected a direct RGBA upload");
+        };
+        assert_eq!(direct, mips);
     }
 }

@@ -145,7 +145,7 @@ impl Window_ {
         let shown = self.faces();
         let inbox = &self.host.inbox;
         let newest_first = self.host.desk.attention().newest_first;
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .id_salt("folderstorm-host-inbox-rows")
             .auto_shrink([false, true])
             .max_height(room)

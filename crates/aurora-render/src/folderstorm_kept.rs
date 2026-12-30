@@ -14,7 +14,7 @@
 //! Kept here, the chain is copied into a buffer of its own when its turn
 //! comes, within the frame's upload budget as any direct write.
 
-use super::{Staged, StagedTexture, StagingPool, TexelFormat, align, level_layout, write_levels};
+use super::{Staged, StagedTexture, StagingPool, TexelFormat, align, level_layout, write_level_rows};
 use std::sync::OnceLock;
 
 /// Where the levels of a [`StagedTexture`] are.
@@ -99,19 +99,19 @@ impl StagedTexture {
     /// [`with_format`](Self::with_format), or the levels kept in memory in
     /// the same format when the pool has no room for them. None when the
     /// data does not fit the sizes.
-    pub fn staged_or_kept(pool: &StagingPool, format: TexelFormat, mips: &[(u32, u32, &[u8])]) -> Option<Self> {
+    pub fn staged_or_kept(pool: &StagingPool, format: TexelFormat, mips: &[(u32, u32, impl AsRef<[u8]>)]) -> Option<Self> {
         Self::with_format(pool, format, mips).or_else(|| Self::kept(format, mips))
     }
 
-    fn kept(format: TexelFormat, mips: &[(u32, u32, &[u8])]) -> Option<Self> {
-        let usable = mips.iter().all(|(w, h, d)| d.len() as u64 >= format.level_bytes(*w, *h));
+    fn kept(format: TexelFormat, mips: &[(u32, u32, impl AsRef<[u8]>)]) -> Option<Self> {
+        let usable = mips.iter().all(|(w, h, d)| d.as_ref().len() as u64 >= format.level_bytes(*w, *h));
         if mips.is_empty() || !usable || !format.fits(mips[0].0, mips[0].1) {
             return None;
         }
         let (levels, size) = level_layout(format, mips.iter().map(|m| (m.0, m.1)));
-        let data: Vec<&[u8]> = mips.iter().map(|m| m.2).collect();
+        let data = mips.iter().map(|m| m.2.as_ref());
         let mut bytes = vec![0u8; align(size.max(4)) as usize];
-        write_levels(&mut wgpu::WriteOnly::from(bytes.as_mut_slice()), format, &levels, &data);
+        write_level_rows(&mut wgpu::WriteOnly::from(bytes.as_mut_slice()), format, &levels, data);
         Some(StagedTexture {
             format,
             levels,
@@ -136,14 +136,10 @@ mod tests {
             .collect()
     }
 
-    fn refs(chain: &[(u32, u32, Vec<u8>)]) -> Vec<(u32, u32, &[u8])> {
-        chain.iter().map(|(w, h, d)| (*w, *h, d.as_slice())).collect()
-    }
-
     #[test]
     fn folderstorm_kept_chain_has_the_staged_layout() {
         let chain = chain();
-        let mut kept = StagedTexture::kept(TexelFormat::Bc7, &refs(&chain)).expect("kept");
+        let mut kept = StagedTexture::kept(TexelFormat::Bc7, &chain).expect("kept");
         let (levels, size) = level_layout(TexelFormat::Bc7, chain.iter().map(|l| (l.0, l.1)));
         assert_eq!((kept.format, &kept.levels), (TexelFormat::Bc7, &levels));
         assert!(kept.data.is_kept() && kept.data.ready());
@@ -161,8 +157,19 @@ mod tests {
     }
 
     #[test]
+    fn folderstorm_kept_upload_budget_follows_the_selected_levels() {
+        let chain = chain();
+        let mut kept = StagedTexture::kept(TexelFormat::Bc7, &chain).expect("kept");
+        let bytes = |levels: &[(u32, u32, Vec<u8>)]| levels.iter().map(|l| l.2.len() as u64).sum::<u64>();
+        assert_eq!(kept.bytes(), bytes(&chain));
+        // PendingUpload::fit_memory may drop finer levels before the upload.
+        kept.levels.drain(..1);
+        assert_eq!(kept.bytes(), bytes(&chain[1..]));
+    }
+
+    #[test]
     fn folderstorm_kept_refuses_what_staging_refuses() {
-        assert!(StagedTexture::kept(TexelFormat::Bc7, &[]).is_none());
+        assert!(StagedTexture::kept(TexelFormat::Bc7, &[] as &[(u32, u32, &[u8])]).is_none());
         assert!(StagedTexture::kept(TexelFormat::Bc7, &[(16, 16, &[0; 16])]).is_none(), "short data");
         assert!(
             StagedTexture::kept(TexelFormat::Bc7, &[(6, 6, &[0; 64])]).is_none(),
@@ -198,7 +205,7 @@ mod tests {
         }
         assert!(!held.is_empty());
         let chain = chain();
-        let texture = StagedTexture::staged_or_kept(uploads.pool(), TexelFormat::Bc7, &refs(&chain)).expect("a chain");
+        let texture = StagedTexture::staged_or_kept(uploads.pool(), TexelFormat::Bc7, &chain).expect("a chain");
         assert!(texture.data.is_kept(), "no room: kept");
 
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
