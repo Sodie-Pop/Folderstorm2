@@ -246,6 +246,13 @@ pub fn session() -> Option<LocalAssistant> {
     with(|rt| rt.session)
 }
 
+/// Access is on, for the saved settings given or this session's, or the
+/// session's are not known yet (before the first [`frame`]). Off, `frame`
+/// refuses every call and closes the desk and the studio.
+pub fn access_on(saved: &LocalAssistant) -> bool {
+    with(|rt| !rt.started || rt.session.unwrap_or(*saved).enabled)
+}
+
 /// Use `settings` for this session only (Some), or the saved ones again.
 pub fn set_session(settings: Option<LocalAssistant>) {
     with(|rt| rt.session = settings);
