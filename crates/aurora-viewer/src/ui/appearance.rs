@@ -39,6 +39,7 @@ use egui::{RichText, Vec2};
 use model::Action;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
+mod add_found; // Folderstorm: the items "Add more" lists
 pub(crate) mod batch;
 mod clipboard;
 mod folders;
@@ -1728,26 +1729,23 @@ fn add_list(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut Appearan
         }
     }
     let q = st.add_search.trim().to_lowercase();
-    let worn: HashSet<_> = model::cof(&world.inventory)
-        .map(|id| model::folder_links(&world.inventory, id))
-        .unwrap_or_default()
-        .into_iter()
-        .map(|l| l.target)
-        .collect();
-    let mut items: Vec<_> = world
-        .inventory
-        .items
-        .values()
-        .filter(|it| {
-            matches!(it.asset_type, 5 | 6 | 13)
-                && !worn.contains(&it.id)
-                && it.name.to_lowercase().contains(&q)
-                && (!q.is_empty() || it.parent == world.inventory.root)
-                && world.inventory.folders.get(&it.parent).is_some_and(|f| !f.library)
-        })
-        .collect();
-    items.sort_by_key(|it| crate::natural_order::key(&it.name));
-    for it in items {
+    // Folderstorm: the items kept from one frame to the next, and only the
+    // rows in sight laid out (appearance/add_found.rs)
+    let items = add_found::list(ui.ctx(), &world.inventory, &q);
+    let pitch = super::inventory::AURORA_ROW_HEIGHT + 1.0;
+    let in_sight = if widgets::search_cleared(ui) {
+        // (the selected row is brought into sight: it has to be laid out)
+        0..items.len()
+    } else {
+        add_found::rows_in_sight(ui.cursor().top(), pitch, items.len(), ui.clip_rect())
+    };
+    let below = items.len() - in_sight.end;
+    add_found::skip_rows(ui, in_sight.start, pitch);
+    for id in &items[in_sight] {
+        let Some(it) = world.inventory.items.get(id) else {
+            add_found::skip_rows(ui, 1, pitch);
+            continue;
+        };
         let response = row(ui, p, it, "", st.selected_item == Some(it.id), None);
         widgets::reveal_search_selection(ui, &response, st.selected_item == Some(it.id));
         row_gap(ui);
@@ -1759,6 +1757,7 @@ fn add_list(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut Appearan
             st.adding = false;
         }
     }
+    add_found::skip_rows(ui, below, pitch);
 }
 
 /// Lazy folder traversal keeps nested inventory available without fetching it all.

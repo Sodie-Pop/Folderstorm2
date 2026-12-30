@@ -184,9 +184,11 @@ pub struct EnvironmentUi {
 impl EnvironmentUi {
     /// Rebuild the lists when the inventory changed (loadPresets), at most
     /// once a second while folders keep arriving.
+    /// Folderstorm: and once they are all there, too: each change of the
+    /// inventory, whatever it was, read every item again.
     pub fn refresh(&mut self, ctx: &egui::Context, inv: &Inventory) {
         let version = (inv.generation, super::inventory::view::picker_sort(ctx), lists_by_name(ctx));
-        let due = self.built_at.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(1)) || self.scan_left == 0;
+        let due = self.built_at.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(1));
         let sort_changed = self.built.is_some_and(|built| (built.1, built.2) != (version.1, version.2));
         if self.built != Some(version) && (due || sort_changed) {
             let ranks = list_ranks(ctx, inv);

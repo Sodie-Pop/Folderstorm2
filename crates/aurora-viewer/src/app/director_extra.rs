@@ -268,14 +268,16 @@ impl App {
     /// inventory changed.
     pub(super) fn director_refresh_choices(&mut self) {
         let inv = &self.world.inventory;
+        // Folderstorm: now and then while the inventory loads, not at every frame
+        let now = crate::folderstorm::kept::list_generation(&self.egui_ctx, inv.generation);
         if self
             .director
             .extra
             .choices
             .as_ref()
-            .is_none_or(|(generation, _)| *generation != inv.generation)
+            .is_none_or(|(generation, _)| *generation != now)
         {
-            self.director.extra.choices = Some((inv.generation, director_key_rows::anim_choices(inv)));
+            self.director.extra.choices = Some((now, director_key_rows::anim_choices(inv)));
         }
     }
 

@@ -443,7 +443,8 @@ impl PlacesUi {
         // the map's regions change: a long history against many landmarks
         // is not matched again every frame
         let key = (
-            world.inventory.generation,
+            // Folderstorm: now and then while the inventory loads, not at every frame
+            crate::folderstorm::kept::list_generation(ui.ctx(), world.inventory.generation),
             world.landmarks.version,
             history.len(),
             history.last().map_or(0, |h| h.date.to_bits()),

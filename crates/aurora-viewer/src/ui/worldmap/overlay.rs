@@ -731,7 +731,9 @@ impl WorldMapUi {
         let area = ui.available_rect_before_wrap();
         let size = vec2(area.width().max(160.0).floor(), area.height().max(160.0).floor());
         let map = Rect::from_min_size(area.min, size);
-        if self.ov.landmarks.refresh(&world.inventory) || (self.ov.landmarks.items.is_empty() && self.want_folders.is_empty()) {
+        // Folderstorm: now and then while the inventory loads, not at every frame
+        let due = self.ov.landmarks.generation.is_none() || crate::folderstorm::kept::lists_due(ui.ctx(), world.inventory.generation);
+        if (due && self.ov.landmarks.refresh(&world.inventory)) || (self.ov.landmarks.items.is_empty() && self.want_folders.is_empty()) {
             self.want_landmark_folders(&world.inventory);
         }
         let list = std::mem::take(&mut self.ov.landmarks);

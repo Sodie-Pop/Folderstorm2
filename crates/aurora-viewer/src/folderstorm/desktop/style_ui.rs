@@ -386,7 +386,7 @@ pub(super) fn window(ctx: &egui::Context, p: &Palette, desktop: &Desktop, env: &
             note(ui, p, tr!("rlva-blocked"));
         } else {
             widgets::search_field(ui, p, &mut editor.query, tr!("fs-desktop-style-search"), ui.available_width());
-            let generation = env.folders.inv.generation;
+            let generation = crate::folderstorm::kept::list_generation(ui.ctx(), env.folders.inv.generation);
             let fresh = editor
                 .listed
                 .as_ref()

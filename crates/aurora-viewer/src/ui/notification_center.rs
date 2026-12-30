@@ -899,13 +899,23 @@ pub(super) fn history_list(
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             let mut last_day = None;
+            // Folderstorm: only the cards in sight are laid out (folderstorm/cards_in_sight.rs)
+            let cards = crate::folderstorm::cards_in_sight::Cards::new(ui, "notification_history", found.len());
             for (index, e) in found {
                 let day = day_label(e.time, today);
                 if last_day.as_ref() != Some(&day) {
                     ui.label(RichText::new(day.ui_upper()).size(10.5).strong().color(p.muted_dim));
                     last_day = Some(day);
                 }
-                if let Some(follow) = history_card(ui, p, icons, world, &e) {
+                let height = (
+                    &e.title,
+                    &e.body,
+                    e.name_links.len(),
+                    outcome_label(e.outcome),
+                    follow_label(&e.follow),
+                );
+                let shown = cards.show(ui, height, |ui| history_card(ui, p, icons, world, &e));
+                if let Some(follow) = shown.flatten() {
                     if follow == Follow::Restore {
                         if let Some(e) = hist.take(index) {
                             asks.push(Ask::Follow(e));
