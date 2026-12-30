@@ -169,6 +169,18 @@ pub(super) fn show(ctx: &egui::Context, p: &Palette, account: &mut Account, fact
     let Some(mut dialog) = view.dialog.take() else {
         return;
     };
+    // Drop the entire picker, including cached rows and selection, even
+    // when the restriction changes without an inventory generation change.
+    if facts.no_inventory
+        && match &dialog {
+            Dialog::Add(_) => true,
+            Dialog::Choose(choice) => choice.kind == Kind::Outfit,
+            Dialog::Edit(editor) => matches!(editor.act, None | Some(Act::Outfit { .. })),
+            _ => false,
+        }
+    {
+        return;
+    }
     let keep = match &mut dialog {
         Dialog::Name { purpose, text, select } => name(ctx, p, account, view, *purpose, text, select),
         Dialog::Delete(id) => delete(ctx, p, account, *id),
@@ -665,7 +677,7 @@ fn choose(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts
             .filter(|(name, _)| name.to_lowercase().contains(&filter))
             .collect();
         let row_height = 24.0;
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .max_height(240.0)
             .auto_shrink([false, false])
             .show_rows(ui, row_height, rows.len(), |ui, range| {
@@ -765,7 +777,7 @@ fn add(ctx: &egui::Context, p: &Palette, account: &mut Account, facts: &Facts, v
             })
             .collect();
         let row_height = 22.0;
-        egui::ScrollArea::vertical()
+        crate::ui::scroll_area::ScrollArea::vertical()
             .max_height(260.0)
             .auto_shrink([false, false])
             .show_rows(ui, row_height, rows.len(), |ui, range| {

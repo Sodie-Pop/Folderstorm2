@@ -23,6 +23,7 @@ struct Bench {
     _icons: crate::ui::icons::Icons,
     account: Account,
     inv: Inventory,
+    no_inventory: bool,
     blocked: Option<&'static str>,
     time: f64,
     texts: Vec<(String, Rect, bool)>,
@@ -90,6 +91,7 @@ impl Bench {
             account,
             inv,
             blocked: None,
+            no_inventory: false,
             time: 0.0,
             texts: Vec::new(),
             out: Vec::new(),
@@ -107,6 +109,7 @@ impl Bench {
         let screen = Rect::from_min_size(Pos2::ZERO, vec2(WIDTH as f32, HEIGHT as f32));
         self.time += 1.0 / 60.0;
         let blocked = self.blocked;
+        let no_inventory = self.no_inventory;
         let inv = &self.inv;
         let account = &mut self.account;
         let p = self.p;
@@ -129,6 +132,7 @@ impl Bench {
                     inv,
                     playing: &playing,
                     gestures_blocked: blocked,
+                    no_inventory,
                     workspaces: &workspaces,
                     desktop: Default::default(),
                 };
@@ -577,11 +581,7 @@ fn a_line_of_chat_is_added_sent_and_edited() {
     assert_eq!(bench.current().tiles.len(), 1);
 }
 
-/// An outfit, a workspace and a command are chosen from their list; a
-/// landmark and an outfit are dropped.
-#[test]
-fn the_other_tiles_are_added_and_ask_what_they_do() {
-    use super::super::store::Act;
+fn loaded_board() -> Bench {
     let mut bench = Bench::new(vec2(600.0, 300.0));
     // (without a root the inventory counts as not loaded yet)
     bench.inv.root = id(90_000);
@@ -590,6 +590,42 @@ fn the_other_tiles_are_added_and_ask_what_they_do() {
             folder.info.parent = id(90_000);
         }
     }
+    bench
+}
+
+#[test]
+fn showinv_discards_open_item_and_outfit_pickers_and_hides_tiles() {
+    let mut bench = loaded_board();
+    let board = bench.current().id;
+    bench.inv.add_items(vec![item(400, id(8000), "A beach", 3, id(1400))]);
+    let outfit = bench.inv.folders[&id(704)].info.name.clone();
+    for (dialog, name) in [(Dialog::add(), "A beach"), (Dialog::choose(board, Kind::Outfit), outfit.as_str())] {
+        bench
+            .ctx
+            .data_mut(|d| d.get_temp_mut_or_default::<View>(view_id()).dialog = Some(dialog));
+        bench.frames(3);
+        assert!(bench.shown(name), "{name} available before restriction");
+        bench.no_inventory = true;
+        bench.frames(1);
+        assert!(!bench.shown(name) && !bench.shown("Hi!"));
+        assert!(
+            bench
+                .ctx
+                .data_mut(|d| d.get_temp_mut_or_default::<View>(view_id()).dialog.is_none())
+        );
+        bench.no_inventory = false;
+        bench.frames(2);
+        assert!(!bench.shown(name) && bench.shown("Hi!"));
+    }
+    assert!(bench.out.is_empty());
+}
+
+/// An outfit, a workspace and a command are chosen from their list; a
+/// landmark and an outfit are dropped.
+#[test]
+fn the_other_tiles_are_added_and_ask_what_they_do() {
+    use super::super::store::Act;
+    let mut bench = loaded_board();
     let landmark = id(400);
     bench.inv.add_items(vec![item(400, id(8000), "Beach club", 3, id(1400))]);
     let board = bench.account.new_board("Empty").expect("board");

@@ -19,6 +19,8 @@ use uuid::Uuid;
 /// What the window knows of the viewer.
 pub struct Facts<'a> {
     pub inv: &'a Inventory,
+    /// RLVa @showinv hides the inventory, including cached names.
+    pub no_inventory: bool,
     /// Whether a gesture (an original item id) is playing now.
     pub playing: &'a dyn Fn(Uuid) -> bool,
     /// Why gestures cannot be played now (RLVa `@sendgesture`, gestures
@@ -28,6 +30,12 @@ pub struct Facts<'a> {
     pub workspaces: &'a [String],
     /// What greys the toolbar's commands and the landmarks.
     pub desktop: crate::folderstorm::desktop::Facts,
+}
+
+impl Facts<'_> {
+    fn visible(&self, tile: &super::store::Tile) -> bool {
+        !self.no_inventory || !matches!(tile.act, None | Some(Act::Outfit { .. }))
+    }
 }
 
 /// What the window asks of the app.
@@ -163,7 +171,7 @@ fn body(ui: &mut egui::Ui, p: &Palette, account: &mut Account, facts: &Facts, vi
         let search = view.search.get_or_insert_with(Search::default);
         search.focus = true;
     }
-    strip(ui, p, account, view);
+    strip(ui, p, account, view, facts.no_inventory);
     if let Some(search) = &mut view.search {
         let mut close = false;
         ui.horizontal(|ui| {
@@ -209,7 +217,7 @@ fn body(ui: &mut egui::Ui, p: &Palette, account: &mut Account, facts: &Facts, vi
 }
 
 /// The strip on top: the board shown, then search, add and options.
-fn strip(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mut View) {
+fn strip(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mut View, no_inventory: bool) {
     ui.horizontal(|ui| {
         ui.set_height(STRIP);
         let buttons = 3.0 * (20.0 + ui.spacing().item_spacing.x) + 8.0;
@@ -250,18 +258,18 @@ fn strip(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mut View)
         ui.add_enabled_ui(current.is_some(), |ui| {
             widgets::icon_menu(ui, p, "circle-plus-filled", tr!("fs-gesture-board-add-tip"), |ui| {
                 if let Some(board) = current {
-                    add_menu(ui, p, board, view);
+                    add_menu(ui, p, board, view, no_inventory);
                 }
             });
         });
-        options_menu(ui, p, account, view);
+        options_menu(ui, p, account, view, no_inventory);
     });
 }
 
 /// What can be added to a board.
-fn add_menu(ui: &mut egui::Ui, p: &Palette, board: u32, view: &mut View) {
+fn add_menu(ui: &mut egui::Ui, p: &Palette, board: u32, view: &mut View, no_inventory: bool) {
     use crate::ui::menu;
-    if menu::item(ui, p, "hand-move", tr!("fs-gesture-board-add")) {
+    if !no_inventory && menu::item(ui, p, "hand-move", tr!("fs-gesture-board-add")) {
         view.dialog = Some(Dialog::add());
     }
     if menu::item(ui, p, Kind::Text.icon(), tr!("fs-gesture-board-add-text")) {
@@ -272,13 +280,16 @@ fn add_menu(ui: &mut egui::Ui, p: &Palette, board: u32, view: &mut View) {
         (Kind::Workspace, tr!("fs-gesture-board-add-workspace")),
         (Kind::Command, tr!("fs-gesture-board-add-command")),
     ] {
+        if no_inventory && kind == Kind::Outfit {
+            continue;
+        }
         if menu::item(ui, p, kind.icon(), label) {
             view.dialog = Some(Dialog::choose(board, kind));
         }
     }
 }
 
-fn options_menu(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mut View) {
+fn options_menu(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mut View, no_inventory: bool) {
     use crate::ui::menu;
     let current = account.current_id();
     widgets::icon_menu(ui, p, "settings-filled", tr!("fs-gesture-board-options"), |ui| {
@@ -310,7 +321,7 @@ fn options_menu(ui: &mut egui::Ui, p: &Palette, account: &mut Account, view: &mu
                 view.dialog = Some(Dialog::Delete(id));
             }
             menu::separator(ui, p);
-            add_menu(ui, p, id, view);
+            add_menu(ui, p, id, view, no_inventory);
             menu::separator(ui, p);
             if menu::item(ui, p, "search-filled", tr!("fs-gesture-board-find")) {
                 view.search = Some(Search {
@@ -506,13 +517,16 @@ fn marked(item: &Item) -> bool {
 }
 
 /// Sizes of the tiles of `board`, as wide as the room at most.
-fn sizes(ui: &egui::Ui, board: &Board, items: &[Item], room: Vec2) -> Vec<Vec2> {
+fn sizes(ui: &egui::Ui, board: &Board, items: &[Option<Item>], room: Vec2) -> Vec<Vec2> {
     board
         .tiles
         .iter()
         .zip(items)
         .map(|(tile, item)| {
             let size = tile.size_on(board);
+            let Some(item) = item else {
+                return vec2(size[0].min(room.x), size[1].min(room.y));
+            };
             let label = if board.full_names {
                 label_width(ui, &label_of(tile, item))
             } else {
@@ -547,7 +561,8 @@ fn board_page(
     let Some(board) = account.board(board_id) else {
         return;
     };
-    let items: Vec<Item> = board.tiles.iter().map(|t| look_up(facts, t)).collect();
+    // Keep the saved tile order, even while some slots must stay private.
+    let items: Vec<_> = board.tiles.iter().map(|t| facts.visible(t).then(|| look_up(facts, t))).collect();
     // the pages as if there were no footer; with more than one, the
     // footer takes its row
     let mut room = full.size();
@@ -568,7 +583,11 @@ fn board_page(
     let room_rect = Rect::from_min_size(full.min, room);
     // inventory dropped on the board (gestures and sounds, folders): added
     // where it is dropped, or at the end
-    let drop = inventory_drop(ui, p, facts.inv, room_rect);
+    let drop = if facts.no_inventory {
+        None
+    } else {
+        inventory_drop(ui, p, facts.inv, room_rect)
+    };
     let mut drop_at: Option<Option<usize>> = drop.as_ref().map(|_| None);
     let mut moved: Option<(usize, usize)> = None;
     let mut remove = None;
@@ -581,8 +600,12 @@ fn board_page(
         empty(ui, p, room_rect, tr!("fs-gesture-board-empty-tiles"));
     }
     for (index, rect) in pages.get(page).map(|pg| pg.tiles.as_slice()).unwrap_or_default() {
-        let (tile, item) = (&board.tiles[*index], &items[*index]);
         let rect = rect.translate(room_rect.min.to_vec2());
+        let Some(item) = &items[*index] else {
+            ui.put(rect, egui::Label::new(tr!("rlva-blocked")).truncate());
+            continue;
+        };
+        let tile = &board.tiles[*index];
         let response = ui.interact(rect, egui::Id::unique(("fs_gesture_board_tile", tile.id)), Sense::click_and_drag());
         let (ready_kind, original) = match item {
             Item::Ready { kind, original, .. } => (Some(*kind), Some(*original)),
@@ -772,6 +795,9 @@ pub(super) fn add_cargo(
 ) {
     use super::folders;
     use crate::folderstorm::desktop::targets::{FolderState, outfit_state};
+    if facts.no_inventory {
+        return;
+    }
     // an outfit dropped alone is worn from its tile; any other folder gives
     // the gestures and sounds it holds
     if let [id] = cargo
@@ -905,12 +931,17 @@ fn search_results(
         return;
     };
     let current = account.current_id();
-    let hits = layout::search(account, &search.text, current, account.search_current, |tile| {
-        match look_up(facts, tile) {
+    let hits = layout::search(
+        account,
+        &search.text,
+        current,
+        account.search_current,
+        |tile| facts.visible(tile),
+        |tile| match look_up(facts, tile) {
             Item::Ready { name, .. } => Some(name),
             _ => facts.inv.items.get(&tile.item).map(|it| it.name.clone()),
-        }
-    });
+        },
+    );
     if search.text.trim().is_empty() {
         empty(ui, p, full, tr!("fs-gesture-board-search-empty"));
         return;

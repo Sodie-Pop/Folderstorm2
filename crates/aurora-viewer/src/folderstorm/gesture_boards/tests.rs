@@ -314,7 +314,7 @@ fn the_search_looks_at_labels_and_names_on_all_boards_or_one() {
         _ => None,
     };
     let found = |query: &str, current: u32, only: bool| -> Vec<(u32, u128)> {
-        layout::search(&account, query, Some(current), only, names)
+        layout::search(&account, query, Some(current), only, |_| true, names)
             .into_iter()
             .map(|h| {
                 let item = account.board(h.board).and_then(|b| b.tile(h.tile)).map_or(0, |t| t.item.as_u128());

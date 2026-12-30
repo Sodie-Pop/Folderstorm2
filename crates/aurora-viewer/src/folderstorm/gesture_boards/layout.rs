@@ -107,6 +107,7 @@ pub fn search(
     query: &str,
     current: Option<u32>,
     current_only: bool,
+    visible: impl Fn(&Tile) -> bool,
     name: impl Fn(&Tile) -> Option<String>,
 ) -> Vec<Hit> {
     let query = query.trim().to_lowercase();
@@ -120,7 +121,7 @@ pub fn search(
         .chain(account.boards.iter().filter(|b| !current_only && Some(b.id) != current));
     let mut hits = Vec::new();
     for board in boards {
-        for tile in &board.tiles {
+        for tile in board.tiles.iter().filter(|tile| visible(tile)) {
             let in_label = tile.label.as_ref().is_some_and(|l| l.to_lowercase().contains(&query));
             if in_label || name(tile).is_some_and(|n| n.to_lowercase().contains(&query)) {
                 hits.push(Hit {

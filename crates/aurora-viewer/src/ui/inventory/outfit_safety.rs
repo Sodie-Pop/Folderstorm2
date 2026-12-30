@@ -190,16 +190,17 @@ mod tests {
     }
 
     #[test]
-    fn an_outfit_worn_from_the_desktop_is_asked_as_replace_current_outfit() {
+    fn shortcuts_ask_before_replacing_or_adding_an_outfit() {
         let outfit = Uuid::from_u128(703);
         let mut st = InventoryUi::default();
         assert!(st.outfit_ask.is_none());
-        st.folderstorm_ask_outfit(outfit, false);
-        // nothing is worn yet: the question waits for its answer
-        assert!(matches!(
-            st.outfit_ask.map(|ask| ask.target()),
-            Some((folder, WearMode::ReplaceOutfit)) if folder == outfit
-        ));
+        for add in [false, true] {
+            st.folderstorm_ask_outfit(outfit, add);
+            // Nothing is worn until the user answers the matching question.
+            let (folder, mode) = st.outfit_ask.take().unwrap().target();
+            assert_eq!(folder, outfit);
+            assert!(matches!((add, mode), (false, WearMode::ReplaceOutfit) | (true, WearMode::Append)));
+        }
     }
 
     #[test]

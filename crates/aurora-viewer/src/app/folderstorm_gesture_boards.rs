@@ -72,6 +72,7 @@ impl App {
         let playing = |id: Uuid| manager.is_playing(id);
         let facts = Facts {
             inv: &self.world.inventory,
+            no_inventory: self.world.rlva.has("showinv"),
             playing: &playing,
             gestures_blocked: blocked,
             workspaces: &workspaces,
@@ -86,7 +87,7 @@ impl App {
         // items of the boards the inventory does not hold (yet): asked
         // once, as the gestures' code asks for the Current Outfit's
         let generation = self.world.inventory.generation;
-        if !self.demo && glue.generation != Some(generation) {
+        if !self.demo && !facts.no_inventory && glue.generation != Some(generation) {
             glue.generation = Some(generation);
             let missing: Vec<Uuid> = account
                 .boards
@@ -170,7 +171,7 @@ impl App {
             },
             Act::Outfit { folder, add } => {
                 let no_inventory = self.world.rlva.has("showinv");
-                self.desktop_wear_outfit(folder, add, no_inventory);
+                self.desktop_wear_outfit_mode(folder, add, no_inventory);
             }
             Act::Workspace { name } => {
                 use crate::folderstorm::workspaces::menu;
@@ -181,6 +182,10 @@ impl App {
     }
 
     fn gesture_board_request(&mut self, request: Request) {
+        // A queued click or drop cannot reopen a hidden Inventory.
+        if self.world.rlva.has("showinv") && !matches!(request, Request::Do(_)) {
+            return;
+        }
         match request {
             Request::Play {
                 original,
@@ -302,6 +307,7 @@ impl App {
             let playing = |_: Uuid| false;
             let facts = Facts {
                 inv: &self.world.inventory,
+                no_inventory: self.world.rlva.has("showinv"),
                 playing: &playing,
                 gestures_blocked: None,
                 workspaces: &[],
