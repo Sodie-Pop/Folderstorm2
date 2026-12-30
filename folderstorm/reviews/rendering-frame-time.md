@@ -29,7 +29,7 @@ seven are left as they are.
 |---|---|
 | 4 | The stutter does not hold up: the pass took 4.4 ms for 12,000 textures in a build without optimisation, so well under that in a release. The slow rhythm at low frame rates is real, but the pass, the notes of sizes it reads and the memory steps all count the same 30 frames: that change belongs upstream |
 | 6 | The gain is unknown without a real graphics card, and upstream's figures suggest it is small |
-| 7 | Upstream has fixed it since (`PendingUploads::rerank`, #6728). The fix arrives with the open upstream sync (#146) |
+| 7 | Upstream has fixed it since (`PendingUploads::rerank`, #6728). The fix came with the upstream sync (#146) |
 | 8 | Needs new pipelines for one group of graphics cards, and pictures compared on real ones. How many glowing faces a real scene has was not measured |
 | 9 | Does not hold up: 8,192 particles, the most there can be, take about 0.35 ms to sort and gather (timed apart from the viewer, release build). The same list also feeds mirrors, reflections and the second camera, so leaving out what is behind the main camera would lose particles there |
 | 11 | Only with a non-default option. Keeping a second set of targets costs video memory for everyone who uses it |
@@ -37,12 +37,8 @@ seven are left as they are.
 
 **Still to be tested on a real graphics card:** see "To test" at the end.
 
-**The upstream sync in #146** changes the same places as fixes 1, 2 and 13, and
-does not make them unnecessary: with it, compressed data that finds no room is
-still thrown away, frame generation still ignores the viewport, and a cached
-texture still brings no level to classify. Finding 5's wrong size is still there
-too. Whichever is merged second has small conflicts to resolve in `renderer.rs`
-and `scene/textures.rs`.
+**With the upstream sync of 2026-12-23 (#146)**, now merged into this branch,
+fixes 1, 2, 5 and 13 are still needed. They were adapted to its new code.
 
 ## How sure each finding is
 
@@ -400,7 +396,7 @@ and uploads do not.
 **Suggested fix:** when finding 4's pass runs, rebuild the queue with current
 sizes if it holds more than one frame's worth.
 
-**Not changed:** upstream's own fix (#6728) comes with the upstream sync of
+**Not changed:** upstream's own fix (#6728) came with the upstream sync of
 2026-12-23.
 
 ---
