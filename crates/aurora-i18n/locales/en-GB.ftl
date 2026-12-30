@@ -1023,6 +1023,8 @@ fs-switching-favorites-intro = Give an entry its star in the Saved tab: favourit
 
 fs-switching-keys-help = The “Switch layout” button, the Layouts & workspaces window and the favourite layouts have shortcuts without a key until you give them one, in Shortcuts › Other › Layouts.
 
+fs-tour-background-text = Show a picture or a colour in the margins around the world instead of black.
+
 inventory-custom-tab-customize = Customise tab…
 
 inventory-custom-tab-filters-title = Customise tab: { $name }
