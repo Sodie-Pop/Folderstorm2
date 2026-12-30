@@ -850,6 +850,8 @@ fn presets_list_hand_presets_and_rotation_only_files_without_paths_and_load() {
     );
     // a file that moves a joint, one too large, something else
     let mut moved: Value = serde_json::from_slice(&bytes).expect("json");
+    // (its own name: a file one second newer is listed before "Look")
+    moved["name"] = json!("Moved");
     for joint in moved["joints"].as_array_mut().expect("joints") {
         if joint["name"] == "mHead" {
             joint["translation"] = json!([0.0, 0.1, 0.0]);
