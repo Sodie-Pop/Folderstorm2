@@ -17,6 +17,7 @@ pub mod gpu_diag;
 pub mod jump_box;
 pub mod kept;
 pub mod keys;
+pub mod left_in_world;
 pub mod login_screen;
 pub mod margin_pointer;
 pub mod owed_lines;

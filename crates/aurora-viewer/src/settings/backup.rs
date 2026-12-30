@@ -79,6 +79,8 @@ const THIS_PC_NESTED: &[(&str, &[&str])] = &[
     ("gifs", THIS_PC_GIFS),
     // Folderstorm: event names and locations are private to each account.
     ("folderstorm_reminders", &["accounts"]),
+    // Folderstorm: item names, creators and coordinates stay on this PC.
+    ("folderstorm_left_in_world", &["accounts"]),
 ];
 
 /// Whether the path of a setting (`gifs.giphy_key`) names a setting of the
@@ -338,6 +340,10 @@ impl Settings {
         self.folderstorm_reminders
             .accounts
             .clone_from(&current.folderstorm_reminders.accounts);
+        // Folderstorm: restore the warning and tracking preferences only.
+        self.folderstorm_left_in_world
+            .accounts
+            .clone_from(&current.folderstorm_left_in_world.accounts);
         self.mfa_hash = current.mfa_hash.clone();
         self.mfa_hash_for = current.mfa_hash_for.clone();
         self.debug = current.debug;
